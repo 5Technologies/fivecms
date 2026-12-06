@@ -1,6 +1,8 @@
 import { GraphQLError } from "graphql";
 import { getContents, getContent, type Content } from "../lib/utils/GetContents";
 import { ContentAccessError, ContentAccessErrorCode } from "../lib/utils/ContentAccessError";
+import { getNavigation, type NavItem } from "../lib/utils/GetNavigation";
+import { NavigationError, NavigationErrorCode } from "../lib/utils/NavigationError";
 import type { FiveElement, FiveMarkdown } from "../lib/utils/ParseMarkdown";
 
 /** A component payload carrying the remaining resolver depth for nested children. */
@@ -13,15 +15,27 @@ const GRAPHQL_ERROR_CODE: Record<ContentAccessErrorCode, string> = {
 	[ContentAccessErrorCode.CONTENT_READ_FAILED]: "INTERNAL_SERVER_ERROR",
 };
 
+/** Maps navigation-layer error codes to stable GraphQL client-facing error codes. */
+const NAV_GRAPHQL_ERROR_CODE: Record<NavigationErrorCode, string> = {
+	[NavigationErrorCode.NAVIGATION_NOT_FOUND]: "NOT_FOUND",
+	[NavigationErrorCode.NAVIGATION_UNUSABLE]: "INTERNAL_SERVER_ERROR",
+};
+
 /**
- * Translates a storage-layer {@link ContentAccessError} into a clean
- * {@link GraphQLError}. Messages are already sanitized upstream: they never
- * contain absolute filesystem paths.
+ * Translates a storage-layer error into a clean {@link GraphQLError}.
+ * Messages are already sanitized upstream: they never contain absolute
+ * filesystem paths or raw parser output.
  */
 function toGraphQLError(error: unknown): GraphQLError {
 	if (error instanceof ContentAccessError) {
 		return new GraphQLError(error.message, {
 			extensions: { code: GRAPHQL_ERROR_CODE[error.code] },
+		});
+	}
+
+	if (error instanceof NavigationError) {
+		return new GraphQLError(error.message, {
+			extensions: { code: NAV_GRAPHQL_ERROR_CODE[error.code] },
 		});
 	}
 
@@ -59,6 +73,13 @@ export const resolvers = {
 		content(_: unknown, { path }: { path: string }): Content {
 			try {
 				return getContent(path);
+			} catch (error) {
+				throw toGraphQLError(error);
+			}
+		},
+		nav(_: unknown, { name }: { name: string }): NavItem[] {
+			try {
+				return getNavigation(name);
 			} catch (error) {
 				throw toGraphQLError(error);
 			}

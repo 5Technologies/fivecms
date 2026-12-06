@@ -35,7 +35,8 @@
     "gray-matter": "^4.0.3",
     "remark-parse": "^11.0.0",
     "remark-stringify": "^11.0.0",
-    "unified": "^11.0.5"
+    "unified": "^11.0.5",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@swc/cli": "^0.8.0",
