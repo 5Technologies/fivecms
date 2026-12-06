@@ -167,7 +167,19 @@ describe("getSection", () => {
 		});
 	});
 
-	it.todo("should call transformSection");
+	it("should call transformSection with the sliced mdast section", () => {
+		spiedFSI.mockImplementationOnce(() => 0);
+		spiedFEI.mockImplementationOnce(() => 3);
+		// Stubbed: the real transformSection splices its input, which would
+		// mutate the arguments recorded by the spy.
+		spiedTS.mockImplementationOnce(() => mockedComponentA);
+
+		const result = getSection(mdast);
+
+		expect(spiedTS).toBeCalledTimes(1);
+		expect(spiedTS).toBeCalledWith([mdast[0], mdast[1], mdast[2]]);
+		expect(result).toStrictEqual({ endIndex: 3, section: mockedComponentA });
+	});
 
 	it("should get section", () => {
 		spiedFSI.mockImplementationOnce(() => 0);
