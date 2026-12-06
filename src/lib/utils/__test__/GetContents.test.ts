@@ -60,7 +60,7 @@ describe("getContents", () => {
 	it(`should call "getContent" with the correct path`, () => {
 		spiedGM.mockImplementation(() => "");
 		spiedGC.mockImplementation(() => ({
-			path: "/page.md",
+			path: "page.md",
 			rawMarkdown: "",
 			frontmatter: mockedFrontmatter,
 			sections: [],
@@ -76,7 +76,7 @@ describe("getContents", () => {
 	it("should return an array of content objects", () => {
 		spiedGM.mockImplementation(() => "");
 		spiedGC.mockImplementationOnce(() => ({
-			path: "/page.md",
+			path: "page.md",
 			rawMarkdown: "",
 			frontmatter: mockedFrontmatter,
 			sections: [],
@@ -89,7 +89,7 @@ describe("getContents", () => {
 		}));
 
 		const expectedResult = [
-			{ path: "/page.md", rawMarkdown: "", frontmatter: mockedFrontmatter, sections: [] },
+			{ path: "page.md", rawMarkdown: "", frontmatter: mockedFrontmatter, sections: [] },
 			{ path: "about/page.md", rawMarkdown: "", frontmatter: mockedFrontmatter, sections: [] },
 		];
 
@@ -101,17 +101,19 @@ describe("getContents", () => {
 });
 
 describe("getContent", () => {
+	// Root access uses "." (relative): absolute input paths are rejected by the
+	// content path validation (TK-5), and `Content.path` is now relative to CONTENT_PATH.
 	it(`should call "getMarkdown" with the correct path`, () => {
 		spiedGM.mockImplementation(() => "");
 
-		getContent("/");
+		getContent(".");
 
 		expect(spiedGM).toBeCalledTimes(1);
 		expect(spiedGM).toHaveBeenNthCalledWith(1, "/test/path/page.md");
 	});
 
 	it(`shoudl call "parseMarkdown"`, () => {
-		getContent("/");
+		getContent(".");
 
 		expect(parseMarkdown).toBeCalledTimes(1);
 		expect(parseMarkdown).toBeCalledWith("# Mocked markdown");
@@ -121,13 +123,13 @@ describe("getContent", () => {
 		spiedGM.mockImplementation(() => "");
 
 		const expectedResult = {
-			path: "/test/path/page.md",
+			path: "page.md",
 			rawMarkdown: "",
 			frontmatter: mockedFrontmatter,
 			sections: [],
 		};
 
-		const result = getContent("/");
+		const result = getContent(".");
 
 		expect(result).toStrictEqual(expectedResult);
 	});

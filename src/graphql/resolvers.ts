@@ -1,4 +1,34 @@
-import { getContents, getContent } from "../lib/utils/GetContents";
+import { GraphQLError } from "graphql";
+import { getContents, getContent, type Content } from "../lib/utils/GetContents";
+import { ContentAccessError, ContentAccessErrorCode } from "../lib/utils/ContentAccessError";
+import type { FiveElement, FiveMarkdown } from "../lib/utils/ParseMarkdown";
+
+/** A component payload carrying the remaining resolver depth for nested children. */
+type ResolvableComponent = FiveMarkdown & { _resolverDepth?: number };
+
+/** Maps storage-layer error codes to stable GraphQL client-facing error codes. */
+const GRAPHQL_ERROR_CODE: Record<ContentAccessErrorCode, string> = {
+	[ContentAccessErrorCode.INVALID_CONTENT_PATH]: "BAD_USER_INPUT",
+	[ContentAccessErrorCode.CONTENT_NOT_FOUND]: "NOT_FOUND",
+	[ContentAccessErrorCode.CONTENT_READ_FAILED]: "INTERNAL_SERVER_ERROR",
+};
+
+/**
+ * Translates a storage-layer {@link ContentAccessError} into a clean
+ * {@link GraphQLError}. Messages are already sanitized upstream: they never
+ * contain absolute filesystem paths.
+ */
+function toGraphQLError(error: unknown): GraphQLError {
+	if (error instanceof ContentAccessError) {
+		return new GraphQLError(error.message, {
+			extensions: { code: GRAPHQL_ERROR_CODE[error.code] },
+		});
+	}
+
+	return new GraphQLError("Unexpected error while resolving content.", {
+		extensions: { code: "INTERNAL_SERVER_ERROR" },
+	});
+}
 
 /**
  * Implementations of the Graphql queries, used by Apollo.
@@ -6,28 +36,32 @@ import { getContents, getContent } from "../lib/utils/GetContents";
  */
 export const resolvers = {
 	Element: {
-		__resolveType(obj: any) {
+		__resolveType(obj: FiveElement): string | null {
 			if ("heading" in obj) return "FiveHeadingElement";
 			if ("paragraph" in obj) return "FiveParagraphElement";
 			return null;
 		},
 	},
 	Component: {
-		children: async (parent, { depth = 3 }) => {
+		children: async (parent: ResolvableComponent, { depth = 3 }: { depth?: number }) => {
 			if (depth <= 0 || !parent.children) return null;
 
-			return parent.children.map((child) => ({
+			return parent.children.map((child): ResolvableComponent => ({
 				...child,
 				_resolverDepth: depth - 1,
 			}));
 		},
 	},
 	Query: {
-		contents(_: any) {
+		contents(_: unknown): Content[] {
 			return getContents();
 		},
-		content(_: any, { path }: { path: string }) {
-			return getContent(path);
+		content(_: unknown, { path }: { path: string }): Content {
+			try {
+				return getContent(path);
+			} catch (error) {
+				throw toGraphQLError(error);
+			}
 		},
 	},
 };
