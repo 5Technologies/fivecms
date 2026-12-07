@@ -4,6 +4,7 @@ import { ContentAccessError, ContentAccessErrorCode } from "../lib/utils/Content
 import { getNavigation, type NavItem } from "../lib/utils/GetNavigation";
 import { NavigationError, NavigationErrorCode } from "../lib/utils/NavigationError";
 import type { FiveElement, FiveMarkdown } from "../lib/utils/ParseMarkdown";
+import { jsonScalar } from "./scalars/JSONScalar";
 
 /** A component payload carrying the remaining resolver depth for nested children. */
 type ResolvableComponent = FiveMarkdown & { _resolverDepth?: number };
@@ -49,6 +50,17 @@ function toGraphQLError(error: unknown): GraphQLError {
  * This call inner systems to gather content.
  */
 export const resolvers = {
+	JSON: jsonScalar,
+	Content: {
+		/**
+		 * Storage returns the whole gray-matter result (TK-5 contract); only its
+		 * `data` mapping may reach the client (TK-12 contract): the raw body,
+		 * `orig` and the other wrapper keys must never leak through `frontmatter`.
+		 */
+		frontmatter(content: Content): Record<string, unknown> | null {
+			return content.frontmatter?.data ?? null;
+		},
+	},
 	Element: {
 		__resolveType(obj: FiveElement): string | null {
 			if ("heading" in obj) return "FiveHeadingElement";
