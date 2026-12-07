@@ -2,15 +2,15 @@
 	"name": "fivecms",
 	"version": "26.2.1",
 	"description": "A flat-file CMS designed to be as flexible as possible.",
-	"homepage": "https://github.com/BriceC74/fivecms#readme",
+	"homepage": "https://github.com/5Technologies/fivecms#readme",
 	"bugs": {
-		"url": "https://github.com/BriceC74/fivecms/issues"
+		"url": "https://github.com/5Technologies/fivecms/issues"
 	},
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/BriceC74/fivecms.git"
+		"url": "git+https://github.com/5Technologies/fivecms.git"
 	},
-	"license": "ISC",
+	"license": "MIT",
 	"author": "",
 	"type": "module",
 	"main": "dist/index.js",
