@@ -74,8 +74,8 @@ export class ParseMarkdown {
 	 *   - `section`: The transformed `FiveMarkdown` object with component name, content elements, and nested children.
 	 */
 	static getSection(mdast: RootContent[]): { endIndex: number; section: FiveMarkdown } {
-		let startIndex = this.findStartIndex(mdast);
-		let endIndex = this.findEndIndex({ mdast, startIndex });
+		const startIndex = this.findStartIndex(mdast);
+		const endIndex = this.findEndIndex({ mdast, startIndex });
 
 		const mdastSection = mdast.slice(startIndex, endIndex);
 		const transformedSection = this.transformSection(mdastSection);

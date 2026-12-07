@@ -14,7 +14,7 @@ import { RootContent } from "mdast";
 
 let mockedMdast = structuredClone(mockedMdastJSON);
 
-let md = `
+const md = `
 
 --"ComponentA
 
