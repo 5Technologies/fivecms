@@ -1,13 +1,29 @@
 import fs from "node:fs";
 import path from "node:path";
 import matter from "gray-matter";
-import { FiveMarkdowns, parseMarkdown } from "./ParseMarkdown";
-import { ContentAccessError, ContentAccessErrorCode } from "./ContentAccessError";
+import { FiveMarkdowns, parseMarkdown } from "./parseMarkdown.js";
+import { ContentAccessError, ContentAccessErrorCode } from "./contentAccessError.js";
+
+/**
+ * Frontmatter mapping as served to clients. gray-matter types YAML values as
+ * `any`; the storage layer pins them to `unknown` here and the JSON scalar
+ * (src/graphql/scalars/jsonScalar.ts) is the single runtime gate that decides
+ * what may cross the API boundary.
+ */
+export type FrontmatterData = Record<string, unknown>;
+
+/**
+ * Storage-layer view of a parsed document: the gray-matter wrapper with its
+ * `data` mapping typed instead of the implicit `any` from gray-matter.
+ */
+export type Frontmatter = Omit<matter.GrayMatterFile<string>, "data"> & {
+	data: FrontmatterData;
+};
 
 export type Content = {
 	path: string;
 	rawMarkdown: string;
-	frontmatter?: matter.GrayMatterFile<string>;
+	frontmatter?: Frontmatter;
 	sections: FiveMarkdowns;
 };
 
@@ -88,7 +104,9 @@ export class getContentsClass {
 			throw this.toContentAccessError(error, relativePath);
 		}
 
-		const frontmatter = matter(rawMarkdown);
+		// gray-matter types its YAML payload as `any`; pin it to the typed
+		// boundary at the source so no `any` leaks downstream (see {@link Frontmatter}).
+		const frontmatter: Frontmatter = matter(rawMarkdown);
 
 		const sections = parseMarkdown(rawMarkdown);
 

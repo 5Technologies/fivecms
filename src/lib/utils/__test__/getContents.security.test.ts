@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { getContent, getContents, getContentsClass } from "../GetContents";
-import { resolvers } from "../../../graphql/resolvers";
+import { getContent, getContents, getContentsClass } from "../getContents.js";
+import { resolvers } from "../../../graphql/resolvers.js";
 
 /**
  * RED reproduction tests for the three failures confirmed by the COL audit (TK-3):

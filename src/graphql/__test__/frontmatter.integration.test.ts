@@ -1,8 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import { ApolloServer } from "@apollo/server";
-import { typeDefs } from "../schemas";
-import { resolvers } from "../resolvers";
+import { typeDefs } from "../schemas.js";
+import { resolvers } from "../resolvers.js";
 
 /**
  * Integration tests for frontmatter serialization through the existing
@@ -112,7 +112,7 @@ function messagesOf(result: Awaited<ReturnType<typeof runQuery>>): string[] {
 function frontmatterOf(
 	result: Awaited<ReturnType<typeof runQuery>>,
 ): Record<string, unknown> | null {
-	return (result.data as { content: FrontmatterDTO } | null)?.content?.frontmatter ?? null;
+	return (result.data as { content: FrontmatterDTO } | null)?.content.frontmatter ?? null;
 }
 
 /**
@@ -168,7 +168,7 @@ describe("content query — frontmatter must round-trip the YAML mapping faithfu
 			/* GraphQL */ `query { content(path: "frontmatter-fixture") { ${FRONTMATTER_SELECTION} } }`,
 		);
 
-		const frontmatter = frontmatterOf(result) as Record<string, unknown> | null;
+		const frontmatter = frontmatterOf(result);
 		expect(frontmatter, "frontmatter must be present").not.toBeNull();
 
 		for (const wrapperKey of [
@@ -199,7 +199,7 @@ describe("content query — frontmatter must round-trip the YAML mapping faithfu
 			/* GraphQL */ `query { content(path: "frontmatter-fixture") { ${FRONTMATTER_SELECTION} } }`,
 		);
 
-		const frontmatter = frontmatterOf(result) as Record<string, unknown> | null;
+		const frontmatter = frontmatterOf(result);
 		expect(frontmatter, "frontmatter must be present").not.toBeNull();
 
 		expect(frontmatter?.publishedAt, "a YAML date must be serialized as a string").toBeTypeOf(

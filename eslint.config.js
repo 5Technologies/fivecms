@@ -19,32 +19,27 @@ export default tseslint.config(
 			},
 		},
 		rules: {
-			// Progressive removal tracked by the TK-3 audit: warn, do not break existing code.
-			"@typescript-eslint/no-explicit-any": "warn",
-			// The unsafe-* family stems from the same `any` debt: warn until `any` is gone.
-			"@typescript-eslint/no-unsafe-assignment": "warn",
-			"@typescript-eslint/no-unsafe-argument": "warn",
-			"@typescript-eslint/no-unsafe-call": "warn",
-			"@typescript-eslint/no-unsafe-member-access": "warn",
-			"@typescript-eslint/no-unsafe-return": "warn",
+			// Strict mode is on (TK-20): the unsafe-* family is enforced again.
+			"@typescript-eslint/no-explicit-any": "error",
+			"@typescript-eslint/no-unsafe-assignment": "error",
+			"@typescript-eslint/no-unsafe-argument": "error",
+			"@typescript-eslint/no-unsafe-call": "error",
+			"@typescript-eslint/no-unsafe-member-access": "error",
+			"@typescript-eslint/no-unsafe-return": "error",
 			"@typescript-eslint/consistent-type-definitions": ["error", "type"],
 			"@typescript-eslint/no-unused-vars": [
 				"error",
 				{ argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
 			],
-			"@typescript-eslint/switch-exhaustiveness-check": "warn",
-			// Static-only helper classes are the current module pattern: warn, refactor is app work.
-			"@typescript-eslint/no-extraneous-class": "warn",
-			// Apollo resolver signatures may legitimately be async without await.
-			"@typescript-eslint/require-await": "warn",
-			// One known fire-and-forget at bootstrap (src/index.ts); fix belongs to app work.
-			"@typescript-eslint/no-floating-promises": "warn",
+			"@typescript-eslint/switch-exhaustiveness-check": "error",
+			// Static-only helper classes are the deliberate module pattern (spyable statics);
+			// refactor to plain functions would be app work, tracked separately.
+			"@typescript-eslint/no-extraneous-class": ["error", { allowStaticOnly: true }],
 			// Interpolating numbers is safe and intentional in error messages.
 			"@typescript-eslint/restrict-template-expressions": ["error", { allowNumber: true }],
-			// These rules need strictNullChecks (not yet enabled in tsconfig): re-enable when strict lands.
-			"@typescript-eslint/no-unnecessary-condition": "off",
-			"@typescript-eslint/no-unnecessary-boolean-literal-compare": "off",
-			"@typescript-eslint/no-useless-default-assignment": "off",
+			"@typescript-eslint/no-unnecessary-condition": "error",
+			"@typescript-eslint/no-unnecessary-boolean-literal-compare": "error",
+			"@typescript-eslint/no-useless-default-assignment": "error",
 			eqeqeq: ["error", "smart"],
 			"prefer-const": "error",
 		},

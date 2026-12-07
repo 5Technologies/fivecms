@@ -1,3 +1,3 @@
-import { startGraphqlServer } from "./graphql/server";
+import { startGraphqlServer } from "./graphql/server.js";
 
-startGraphqlServer();
+void startGraphqlServer();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApolloServer } from "@apollo/server";
-import { typeDefs } from "../schemas";
-import { jsonScalar } from "../scalars/JSONScalar";
+import { typeDefs } from "../schemas.js";
+import { jsonScalar } from "../scalars/jsonScalar.js";
 
 /**
  * Unit tests for the `JSON` scalar contract declared in content.graphql (TK-12).
@@ -62,11 +62,13 @@ async function serializeThroughSchema(value: unknown) {
 }
 
 function frontmatterOf(result: Awaited<ReturnType<typeof serializeThroughSchema>>): unknown {
-	return (result.data as { content: { frontmatter: unknown } } | null)?.content?.frontmatter;
+	return (result.data as { content: { frontmatter: unknown } } | null)?.content.frontmatter;
 }
 
 function errorsOf(result: Awaited<ReturnType<typeof serializeThroughSchema>>): string[] {
-	return (result.errors ?? []).map((error) => `${error.message} / ${error.extensions?.code}`);
+	return (result.errors ?? []).map(
+		(error) => `${error.message} / ${String(error.extensions?.code)}`,
+	);
 }
 
 /** Asserts the rejection contract: a real error is reported and no corrupt value leaks. */
