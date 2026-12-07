@@ -109,7 +109,9 @@ function messagesOf(result: Awaited<ReturnType<typeof runQuery>>): string[] {
 	return (result.errors ?? []).map((error) => error.message);
 }
 
-function frontmatterOf(result: Awaited<ReturnType<typeof runQuery>>): Record<string, unknown> | null {
+function frontmatterOf(
+	result: Awaited<ReturnType<typeof runQuery>>,
+): Record<string, unknown> | null {
 	return (result.data as { content: FrontmatterDTO } | null)?.content?.frontmatter ?? null;
 }
 
@@ -147,19 +149,38 @@ afterEach(() => {
 
 describe("content query — frontmatter must round-trip the YAML mapping faithfully", () => {
 	it("returns exactly the declared frontmatter values for a rich page", async () => {
-		const result = await runQuery(/* GraphQL */ `query { content(path: "frontmatter-fixture") { ${FRONTMATTER_SELECTION} } }`);
+		const result = await runQuery(
+			/* GraphQL */ `query { content(path: "frontmatter-fixture") { ${FRONTMATTER_SELECTION} } }`,
+		);
 
-		expect(result.errors, `content("frontmatter-fixture") must not fail: ${messagesOf(result).join("; ")}`).toBeUndefined();
-		expect(frontmatterOf(result), "frontmatter must be the parsed YAML mapping, faithfully").toStrictEqual(EXPECTED_FIXTURE_FRONTMATTER);
+		expect(
+			result.errors,
+			`content("frontmatter-fixture") must not fail: ${messagesOf(result).join("; ")}`,
+		).toBeUndefined();
+		expect(
+			frontmatterOf(result),
+			"frontmatter must be the parsed YAML mapping, faithfully",
+		).toStrictEqual(EXPECTED_FIXTURE_FRONTMATTER);
 	});
 
 	it("never exposes the gray-matter wrapper nor duplicates the raw markdown body", async () => {
-		const result = await runQuery(/* GraphQL */ `query { content(path: "frontmatter-fixture") { ${FRONTMATTER_SELECTION} } }`);
+		const result = await runQuery(
+			/* GraphQL */ `query { content(path: "frontmatter-fixture") { ${FRONTMATTER_SELECTION} } }`,
+		);
 
 		const frontmatter = frontmatterOf(result) as Record<string, unknown> | null;
 		expect(frontmatter, "frontmatter must be present").not.toBeNull();
 
-		for (const wrapperKey of ["content", "data", "orig", "matter", "isEmpty", "excerpt", "stringify", "language"]) {
+		for (const wrapperKey of [
+			"content",
+			"data",
+			"orig",
+			"matter",
+			"isEmpty",
+			"excerpt",
+			"stringify",
+			"language",
+		]) {
 			expect(
 				Object.keys(frontmatter as Record<string, unknown>),
 				`frontmatter must not expose the gray-matter wrapper key "${wrapperKey}"`,
@@ -167,26 +188,43 @@ describe("content query — frontmatter must round-trip the YAML mapping faithfu
 		}
 
 		const serialized = JSON.stringify(frontmatter);
-		expect(serialized, "the frontmatter payload must not embed the raw markdown body").not.toContain(`--"Hero`);
+		expect(
+			serialized,
+			"the frontmatter payload must not embed the raw markdown body",
+		).not.toContain(`--"Hero`);
 	});
 
 	it("keeps YAML dates as ISO 8601 strings, not as live Date objects", async () => {
-		const result = await runQuery(/* GraphQL */ `query { content(path: "frontmatter-fixture") { ${FRONTMATTER_SELECTION} } }`);
+		const result = await runQuery(
+			/* GraphQL */ `query { content(path: "frontmatter-fixture") { ${FRONTMATTER_SELECTION} } }`,
+		);
 
 		const frontmatter = frontmatterOf(result) as Record<string, unknown> | null;
 		expect(frontmatter, "frontmatter must be present").not.toBeNull();
 
-		expect(frontmatter?.publishedAt, "a YAML date must be serialized as a string").toBeTypeOf("string");
-		expect(frontmatter?.modifiedAt, "a YAML datetime must be serialized as a string").toBeTypeOf("string");
+		expect(frontmatter?.publishedAt, "a YAML date must be serialized as a string").toBeTypeOf(
+			"string",
+		);
+		expect(frontmatter?.modifiedAt, "a YAML datetime must be serialized as a string").toBeTypeOf(
+			"string",
+		);
 		expect(frontmatter?.publishedAt).toBe("2024-05-17T00:00:00.000Z");
 		expect(frontmatter?.modifiedAt).toBe("2024-05-17T09:30:00.000Z");
 	});
 
 	it("returns the plain YAML mapping for the existing about page", async () => {
-		const result = await runQuery(/* GraphQL */ `query { content(path: "about") { ${FRONTMATTER_SELECTION} } }`);
+		const result = await runQuery(
+			/* GraphQL */ `query { content(path: "about") { ${FRONTMATTER_SELECTION} } }`,
+		);
 
-		expect(result.errors, `content("about") must not fail: ${messagesOf(result).join("; ")}`).toBeUndefined();
-		expect(frontmatterOf(result), "about page frontmatter must be exactly its YAML mapping").toStrictEqual({
+		expect(
+			result.errors,
+			`content("about") must not fail: ${messagesOf(result).join("; ")}`,
+		).toBeUndefined();
+		expect(
+			frontmatterOf(result),
+			"about page frontmatter must be exactly its YAML mapping",
+		).toStrictEqual({
 			title: "About Us",
 			description: "Learn more about our company",
 		});
@@ -197,18 +235,26 @@ describe("contents query — every page must carry its faithful frontmatter mapp
 	it("lists the fixture page with its exact frontmatter values", async () => {
 		const result = await runQuery(/* GraphQL */ `query { contents { ${FRONTMATTER_SELECTION} } }`);
 
-		expect(result.errors, `contents must not fail: ${messagesOf(result).join("; ")}`).toBeUndefined();
+		expect(
+			result.errors,
+			`contents must not fail: ${messagesOf(result).join("; ")}`,
+		).toBeUndefined();
 
 		const contents = (result.data as { contents: FrontmatterDTO[] }).contents;
 		const fixture = contents.find((content) => content.path === FIXTURE_PATH);
 		expect(fixture, `contents must list ${FIXTURE_PATH}`).toBeDefined();
-		expect(fixture?.frontmatter, "fixture frontmatter must round-trip faithfully").toStrictEqual(EXPECTED_FIXTURE_FRONTMATTER);
+		expect(fixture?.frontmatter, "fixture frontmatter must round-trip faithfully").toStrictEqual(
+			EXPECTED_FIXTURE_FRONTMATTER,
+		);
 	});
 
 	it("exposes plain YAML mappings for the real pages, without wrapper keys", async () => {
 		const result = await runQuery(/* GraphQL */ `query { contents { ${FRONTMATTER_SELECTION} } }`);
 
-		expect(result.errors, `contents must not fail: ${messagesOf(result).join("; ")}`).toBeUndefined();
+		expect(
+			result.errors,
+			`contents must not fail: ${messagesOf(result).join("; ")}`,
+		).toBeUndefined();
 
 		const contents = (result.data as { contents: FrontmatterDTO[] }).contents;
 		const byPath = new Map(contents.map((content) => [content.path, content.frontmatter]));

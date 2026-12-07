@@ -32,7 +32,13 @@ const NAVIGATION_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
  * namespaced navigation name — never a filesystem path or parser output.
  */
 export class GetNavigation {
-	private static readonly NAV_SOURCE_DIR = path.join(import.meta.dirname, "..", "..", "data", "nav");
+	private static readonly NAV_SOURCE_DIR = path.join(
+		import.meta.dirname,
+		"..",
+		"..",
+		"data",
+		"nav",
+	);
 
 	/**
 	 * Reads, parses and validates the YAML source of a named navigation.
@@ -109,7 +115,9 @@ export class GetNavigation {
 		let resolvedChildren: NavItem[] | null = null;
 		if (children !== undefined && children !== null) {
 			if (!Array.isArray(children)) throw this.unusableItem(name, index);
-			resolvedChildren = children.map((child, childIndex) => this.toNavItem(name, child, childIndex));
+			resolvedChildren = children.map((child, childIndex) =>
+				this.toNavItem(name, child, childIndex),
+			);
 		}
 
 		return { id: this.buildId(slug, index), title, slug, url, children: resolvedChildren };
@@ -133,7 +141,8 @@ export class GetNavigation {
 
 	/** True for ENOENT / ENOTDIR filesystem errors, without inspecting their message. */
 	private static isNotFound(error: unknown): boolean {
-		const code = typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
+		const code =
+			typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
 		return code === "ENOENT" || code === "ENOTDIR";
 	}
 }

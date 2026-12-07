@@ -73,9 +73,19 @@ afterAll(async () => {
 
 describe("contents query — integration", () => {
 	it("returns every markdown page under the content root", async () => {
-		const result = await runQuery(/* GraphQL */ `query { contents { path rawMarkdown } }`);
+		const result = await runQuery(/* GraphQL */ `
+			query {
+				contents {
+					path
+					rawMarkdown
+				}
+			}
+		`);
 
-		expect(result.errors, `contents must not fail: ${messagesOf(result).join("; ")}`).toBeUndefined();
+		expect(
+			result.errors,
+			`contents must not fail: ${messagesOf(result).join("; ")}`,
+		).toBeUndefined();
 
 		const contents = (result.data as { contents: { path: string }[] }).contents;
 		const returnedPaths = contents.map((content) => content.path);
@@ -83,53 +93,84 @@ describe("contents query — integration", () => {
 	});
 
 	it("exposes every Content.path relative to CONTENT_PATH, never an absolute server path", async () => {
-		const result = await runQuery(/* GraphQL */ `query { contents { path rawMarkdown } }`);
+		const result = await runQuery(/* GraphQL */ `
+			query {
+				contents {
+					path
+					rawMarkdown
+				}
+			}
+		`);
 
-		expect(result.errors, `contents must not fail: ${messagesOf(result).join("; ")}`).toBeUndefined();
+		expect(
+			result.errors,
+			`contents must not fail: ${messagesOf(result).join("; ")}`,
+		).toBeUndefined();
 
 		const contents = (result.data as { contents: { path: string }[] }).contents;
 		for (const content of contents) {
-			expect(path.isAbsolute(content.path), `Content.path must be relative: ${content.path}`).toBe(false);
-			expect(content.path, `Content.path must not contain CONTENT_PATH: ${content.path}`).not.toContain(
-				getContentsClass.CONTENT_PATH,
+			expect(path.isAbsolute(content.path), `Content.path must be relative: ${content.path}`).toBe(
+				false,
 			);
+			expect(
+				content.path,
+				`Content.path must not contain CONTENT_PATH: ${content.path}`,
+			).not.toContain(getContentsClass.CONTENT_PATH);
 		}
 	});
 });
 
 describe("content query — integration", () => {
 	it("returns the parsed content of a known page with its sections", async () => {
-		const result = await runQuery(/* GraphQL */ `query { content(path: "about") { ${CONTENT_SELECTION} } }`);
+		const result = await runQuery(
+			/* GraphQL */ `query { content(path: "about") { ${CONTENT_SELECTION} } }`,
+		);
 
-		expect(result.errors, `content("about") must not fail: ${messagesOf(result).join("; ")}`).toBeUndefined();
+		expect(
+			result.errors,
+			`content("about") must not fail: ${messagesOf(result).join("; ")}`,
+		).toBeUndefined();
 
 		const content = (result.data as { content: ContentDTO }).content;
 		expect(content.path).toBe("about/page.md");
 		expect(content.rawMarkdown).toContain("# About Our Company");
 
-		expect(content.sections.map((section) => section.ComponentName)).toEqual(["Hero", "Description"]);
-		expect(content.sections[0].elements[0]).toEqual({ heading: { level: 1, text: "About Our Company" } });
+		expect(content.sections.map((section) => section.ComponentName)).toEqual([
+			"Hero",
+			"Description",
+		]);
+		expect(content.sections[0].elements[0]).toEqual({
+			heading: { level: 1, text: "About Our Company" },
+		});
 	});
 
 	it("fails with NOT_FOUND for a missing page, naming it without leaking paths", async () => {
-		const result = await runQuery(/* GraphQL */ `query { content(path: "missing-page") { ${CONTENT_SELECTION} } }`);
+		const result = await runQuery(
+			/* GraphQL */ `query { content(path: "missing-page") { ${CONTENT_SELECTION} } }`,
+		);
 
 		expect(result.errors, 'content("missing-page") must fail').toBeDefined();
 		expect(firstCodeOf(result)).toBe("NOT_FOUND");
 
 		const message = messagesOf(result).join(" ");
 		expect(message).toContain("missing-page");
-		expect(message, `error must not leak a filesystem path: ${message}`).not.toMatch(ABSOLUTE_PATH_PATTERN);
+		expect(message, `error must not leak a filesystem path: ${message}`).not.toMatch(
+			ABSOLUTE_PATH_PATTERN,
+		);
 	});
 
 	it("fails with BAD_USER_INPUT for a path traversal attempt, without leaking paths", async () => {
-		const result = await runQuery(/* GraphQL */ `query { content(path: "../../../../etc") { ${CONTENT_SELECTION} } }`);
+		const result = await runQuery(
+			/* GraphQL */ `query { content(path: "../../../../etc") { ${CONTENT_SELECTION} } }`,
+		);
 
 		expect(result.errors, "traversal input must fail").toBeDefined();
 		expect(firstCodeOf(result)).toBe("BAD_USER_INPUT");
 
 		for (const message of messagesOf(result)) {
-			expect(message, `error must not leak a filesystem path: ${message}`).not.toMatch(ABSOLUTE_PATH_PATTERN);
+			expect(message, `error must not leak a filesystem path: ${message}`).not.toMatch(
+				ABSOLUTE_PATH_PATTERN,
+			);
 		}
 	});
 });

@@ -70,20 +70,43 @@ function errorsOf(result: Awaited<ReturnType<typeof serializeThroughSchema>>): s
 }
 
 /** Asserts the rejection contract: a real error is reported and no corrupt value leaks. */
-function expectCleanRejection(result: Awaited<ReturnType<typeof serializeThroughSchema>>, label: string): void {
+function expectCleanRejection(
+	result: Awaited<ReturnType<typeof serializeThroughSchema>>,
+	label: string,
+): void {
 	const errors = result.errors ?? [];
-	expect(errors.length, `${label}: must be rejected with at least one GraphQL error, got: ${errorsOf(result).join("; ") || "none"}`).toBeGreaterThan(0);
-	expect(errors[0].extensions?.code, `${label}: the error must carry a stable extensions.code`).toBeTruthy();
-	expect(frontmatterOf(result), `${label}: the non-serializable value must not reach the client`).toBeNull();
+	expect(
+		errors.length,
+		`${label}: must be rejected with at least one GraphQL error, got: ${errorsOf(result).join("; ") || "none"}`,
+	).toBeGreaterThan(0);
+	expect(
+		errors[0].extensions?.code,
+		`${label}: the error must carry a stable extensions.code`,
+	).toBeTruthy();
+	expect(
+		frontmatterOf(result),
+		`${label}: the non-serializable value must not reach the client`,
+	).toBeNull();
 }
 
 describe("JSON scalar contract — faithful round-trip of JSON-safe values", () => {
 	it("returns strings, numbers, booleans and null unchanged", async () => {
-		const value = { title: "Hello", rank: 7, score: 2.5, negative: -1, draft: false, published: true, emptyValue: null };
+		const value = {
+			title: "Hello",
+			rank: 7,
+			score: 2.5,
+			negative: -1,
+			draft: false,
+			published: true,
+			emptyValue: null,
+		};
 
 		const result = await serializeThroughSchema(value);
 
-		expect(result.errors, `scalar probe must not fail: ${errorsOf(result).join("; ")}`).toBeUndefined();
+		expect(
+			result.errors,
+			`scalar probe must not fail: ${errorsOf(result).join("; ")}`,
+		).toBeUndefined();
 		expect(frontmatterOf(result)).toStrictEqual(value);
 	});
 
@@ -91,21 +114,30 @@ describe("JSON scalar contract — faithful round-trip of JSON-safe values", () 
 		const value = {
 			tags: ["alpha", 42, true],
 			matrix: [[1, 2], [3]],
-			nested: { author: { name: "Ada", aliases: ["A.", "Ada L."] }, counters: { views: 1000, ratio: 0.25 } },
+			nested: {
+				author: { name: "Ada", aliases: ["A.", "Ada L."] },
+				counters: { views: 1000, ratio: 0.25 },
+			},
 			emptyArray: [],
 			emptyObject: {},
 		};
 
 		const result = await serializeThroughSchema(value);
 
-		expect(result.errors, `scalar probe must not fail: ${errorsOf(result).join("; ")}`).toBeUndefined();
+		expect(
+			result.errors,
+			`scalar probe must not fail: ${errorsOf(result).join("; ")}`,
+		).toBeUndefined();
 		expect(frontmatterOf(result)).toStrictEqual(value);
 	});
 
 	it("returns a top-level null frontmatter as null without errors", async () => {
 		const result = await serializeThroughSchema(null);
 
-		expect(result.errors, `null frontmatter must not fail: ${errorsOf(result).join("; ")}`).toBeUndefined();
+		expect(
+			result.errors,
+			`null frontmatter must not fail: ${errorsOf(result).join("; ")}`,
+		).toBeUndefined();
 		expect(frontmatterOf(result)).toBeNull();
 	});
 
@@ -114,7 +146,10 @@ describe("JSON scalar contract — faithful round-trip of JSON-safe values", () 
 
 		const result = await serializeThroughSchema(value);
 
-		expect(result.errors, `scalar probe must not fail: ${errorsOf(result).join("; ")}`).toBeUndefined();
+		expect(
+			result.errors,
+			`scalar probe must not fail: ${errorsOf(result).join("; ")}`,
+		).toBeUndefined();
 		expect(frontmatterOf(result)).toStrictEqual({ numericLikeString: "042" });
 	});
 });
@@ -126,26 +161,46 @@ describe("JSON scalar contract — dates are serialized as ISO 8601 strings", ()
 		const result = await serializeThroughSchema(value);
 		const frontmatter = frontmatterOf(result) as { modifiedAt?: unknown } | null;
 
-		expect(result.errors, `a Date value must serialize cleanly: ${errorsOf(result).join("; ")}`).toBeUndefined();
+		expect(
+			result.errors,
+			`a Date value must serialize cleanly: ${errorsOf(result).join("; ")}`,
+		).toBeUndefined();
 		expect(frontmatter?.modifiedAt, "a Date must come back as a string").toBeTypeOf("string");
-		expect(String(frontmatter?.modifiedAt), "the string must be the ISO 8601 form of the date").toBe("2024-05-17T09:30:00.000Z");
+		expect(
+			String(frontmatter?.modifiedAt),
+			"the string must be the ISO 8601 form of the date",
+		).toBe("2024-05-17T09:30:00.000Z");
 		expect(String(frontmatter?.modifiedAt)).toMatch(ISO_8601_PATTERN);
 	});
 
 	it("serializes Dates nested in objects and arrays as ISO 8601 strings", async () => {
 		const value = {
-			window: { from: new Date("2024-01-01T00:00:00.000Z"), to: new Date("2024-12-31T23:59:59.000Z") },
+			window: {
+				from: new Date("2024-01-01T00:00:00.000Z"),
+				to: new Date("2024-12-31T23:59:59.000Z"),
+			},
 			history: [new Date("2023-06-15T12:00:00.000Z")],
 		};
 
 		const result = await serializeThroughSchema(value);
-		const frontmatter = frontmatterOf(result) as { window?: Record<string, unknown>; history?: unknown[] } | null;
+		const frontmatter = frontmatterOf(result) as {
+			window?: Record<string, unknown>;
+			history?: unknown[];
+		} | null;
 
-		expect(result.errors, `nested Date values must serialize cleanly: ${errorsOf(result).join("; ")}`).toBeUndefined();
-		expect(frontmatter?.window?.from, "nested Date must come back as a string").toBeTypeOf("string");
+		expect(
+			result.errors,
+			`nested Date values must serialize cleanly: ${errorsOf(result).join("; ")}`,
+		).toBeUndefined();
+		expect(frontmatter?.window?.from, "nested Date must come back as a string").toBeTypeOf(
+			"string",
+		);
 		expect(String(frontmatter?.window?.from)).toMatch(ISO_8601_PATTERN);
 		expect(String(frontmatter?.window?.to)).toMatch(ISO_8601_PATTERN);
-		expect(typeof frontmatter?.history?.[0], "Date inside an array must come back as a string").toBe("string");
+		expect(
+			typeof frontmatter?.history?.[0],
+			"Date inside an array must come back as a string",
+		).toBe("string");
 	});
 });
 

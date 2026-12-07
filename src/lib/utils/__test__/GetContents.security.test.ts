@@ -35,7 +35,9 @@ function isInsideContentRoot(target: string): boolean {
  * A stubbed read returning content also proves the traversal would otherwise succeed.
  */
 function expectRejectedTraversal(run: () => unknown): void {
-	const readSpy = vi.spyOn(fs, "readFileSync").mockImplementation(() => "# traversal probe payload");
+	const readSpy = vi
+		.spyOn(fs, "readFileSync")
+		.mockImplementation(() => "# traversal probe payload");
 
 	let threw = false;
 	let result: unknown;
@@ -45,11 +47,16 @@ function expectRejectedTraversal(run: () => unknown): void {
 		threw = true;
 	}
 
-	const outsideRootCalls = readSpy.mock.calls.filter(([target]) => !isInsideContentRoot(String(target)));
+	const outsideRootCalls = readSpy.mock.calls.filter(
+		([target]) => !isInsideContentRoot(String(target)),
+	);
 	readSpy.mockRestore();
 
 	expect(threw, "traversal input must be rejected with an error").toBe(true);
-	expect(outsideRootCalls, "no filesystem read may target a path outside CONTENT_PATH").toHaveLength(0);
+	expect(
+		outsideRootCalls,
+		"no filesystem read may target a path outside CONTENT_PATH",
+	).toHaveLength(0);
 	expect(result, "no content may be returned for a traversal input").toBeUndefined();
 }
 
@@ -78,7 +85,9 @@ describe("finding 2 — absolute server path leaked in errors", () => {
 
 		expect(message, "a missing content file must still raise an error").not.toBe("");
 		expect(message, "error must not leak the CONTENT_PATH").not.toContain(CONTENT_PATH);
-		expect(message, "error message must not contain any absolute filesystem path").not.toMatch(ABSOLUTE_PATH_PATTERN);
+		expect(message, "error message must not contain any absolute filesystem path").not.toMatch(
+			ABSOLUTE_PATH_PATTERN,
+		);
 	});
 
 	it("Query.content should not expose an absolute filesystem path in the GraphQL error", () => {
@@ -91,7 +100,9 @@ describe("finding 2 — absolute server path leaked in errors", () => {
 
 		expect(message, "a missing content file must still raise an error").not.toBe("");
 		expect(message, "error must not leak the CONTENT_PATH").not.toContain(CONTENT_PATH);
-		expect(message, "error message must not contain any absolute filesystem path").not.toMatch(ABSOLUTE_PATH_PATTERN);
+		expect(message, "error message must not contain any absolute filesystem path").not.toMatch(
+			ABSOLUTE_PATH_PATTERN,
+		);
 	});
 });
 
@@ -109,7 +120,9 @@ describe("finding 3 — Content.path returned to clients", () => {
 
 		expect(results.length).toBeGreaterThan(0);
 		for (const item of results) {
-			expect(path.isAbsolute(item.path), `Content.path must not be absolute: ${item.path}`).toBe(false);
+			expect(path.isAbsolute(item.path), `Content.path must not be absolute: ${item.path}`).toBe(
+				false,
+			);
 			expect(item.path).not.toContain(CONTENT_PATH);
 		}
 	});

@@ -11,7 +11,8 @@ export const ContentAccessErrorCode = {
 	CONTENT_READ_FAILED: "CONTENT_READ_FAILED",
 } as const;
 
-export type ContentAccessErrorCode = (typeof ContentAccessErrorCode)[keyof typeof ContentAccessErrorCode];
+export type ContentAccessErrorCode =
+	(typeof ContentAccessErrorCode)[keyof typeof ContentAccessErrorCode];
 
 /**
  * Error raised by the content storage layer.

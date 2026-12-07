@@ -127,7 +127,10 @@ describe("nav — a known navigation returns its items, faithful to its source",
 	it("serves the header navigation with its 3 items in source order", async () => {
 		const result = await queryNav("header");
 
-		expect(result.errors, `nav("header") must not fail: ${messagesOf(result).join("; ")}`).toBeUndefined();
+		expect(
+			result.errors,
+			`nav("header") must not fail: ${messagesOf(result).join("; ")}`,
+		).toBeUndefined();
 
 		const items = itemsOf(result);
 		expect(items.map((item) => item.title)).toEqual(["Home", "About", "Blog"]);
@@ -138,7 +141,10 @@ describe("nav — a known navigation returns its items, faithful to its source",
 	it("gives every header item a non-empty id, title, slug and url", async () => {
 		const result = await queryNav("header");
 
-		expect(result.errors, `nav("header") must not fail: ${messagesOf(result).join("; ")}`).toBeUndefined();
+		expect(
+			result.errors,
+			`nav("header") must not fail: ${messagesOf(result).join("; ")}`,
+		).toBeUndefined();
 
 		const items = itemsOf(result);
 		expect(items.length).toBeGreaterThan(0);
@@ -153,7 +159,10 @@ describe("nav — a known navigation returns its items, faithful to its source",
 	it("returns no children for simple header items", async () => {
 		const result = await queryNav("header");
 
-		expect(result.errors, `nav("header") must not fail: ${messagesOf(result).join("; ")}`).toBeUndefined();
+		expect(
+			result.errors,
+			`nav("header") must not fail: ${messagesOf(result).join("; ")}`,
+		).toBeUndefined();
 
 		for (const item of itemsOf(result)) {
 			expect(item.children ?? [], `item "${item.title}" must have no children`).toHaveLength(0);
@@ -163,7 +172,10 @@ describe("nav — a known navigation returns its items, faithful to its source",
 	it("returns nested children for the footer navigation", async () => {
 		const result = await queryNav("footer");
 
-		expect(result.errors, `nav("footer") must not fail: ${messagesOf(result).join("; ")}`).toBeUndefined();
+		expect(
+			result.errors,
+			`nav("footer") must not fail: ${messagesOf(result).join("; ")}`,
+		).toBeUndefined();
 
 		const items = itemsOf(result);
 		expect(items).toHaveLength(1);
@@ -181,36 +193,55 @@ describe("nav — a known navigation returns its items, faithful to its source",
 	it("returns an empty navigation when the source declares no items", async () => {
 		const result = await queryNav("blank");
 
-		expect(result.errors, `nav("blank") must not fail: ${messagesOf(result).join("; ")}`).toBeUndefined();
+		expect(
+			result.errors,
+			`nav("blank") must not fail: ${messagesOf(result).join("; ")}`,
+		).toBeUndefined();
 		expect(itemsOf(result)).toHaveLength(0);
 	});
 });
 
 describe("nav — an unknown navigation is rejected", () => {
 	it("fails with a NOT_FOUND error naming the unknown navigation, without leaking paths", async () => {
-		expect(fs.existsSync(path.join(NAV_SOURCE_DIR, "main-menu.yaml")), "no main-menu source may exist").toBe(false);
+		expect(
+			fs.existsSync(path.join(NAV_SOURCE_DIR, "main-menu.yaml")),
+			"no main-menu source may exist",
+		).toBe(false);
 
 		const result = await queryNav("main-menu");
 
 		expect(result.errors, 'nav("main-menu") must fail').toBeDefined();
-		expect(codesOf(result), `error codes must be NOT_FOUND, got: ${codesOf(result).join(", ")}`).toEqual(["NOT_FOUND"]);
+		expect(
+			codesOf(result),
+			`error codes must be NOT_FOUND, got: ${codesOf(result).join(", ")}`,
+		).toEqual(["NOT_FOUND"]);
 		expect(messagesOf(result).join(" ")).toContain("main-menu");
 		for (const message of messagesOf(result)) {
-			expect(message, `error must not leak a filesystem path: ${message}`).not.toMatch(ABSOLUTE_PATH_PATTERN);
+			expect(message, `error must not leak a filesystem path: ${message}`).not.toMatch(
+				ABSOLUTE_PATH_PATTERN,
+			);
 		}
 	});
 });
 
 describe("nav — a broken navigation source fails cleanly", () => {
 	it("fails with NOT_FOUND when the source file is missing, without leaking paths", async () => {
-		expect(fs.existsSync(path.join(NAV_SOURCE_DIR, "events.yaml")), "no events source may exist").toBe(false);
+		expect(
+			fs.existsSync(path.join(NAV_SOURCE_DIR, "events.yaml")),
+			"no events source may exist",
+		).toBe(false);
 
 		const result = await queryNav("events");
 
 		expect(result.errors, 'nav("events") must fail').toBeDefined();
-		expect(codesOf(result), `error codes must be NOT_FOUND, got: ${codesOf(result).join(", ")}`).toEqual(["NOT_FOUND"]);
+		expect(
+			codesOf(result),
+			`error codes must be NOT_FOUND, got: ${codesOf(result).join(", ")}`,
+		).toEqual(["NOT_FOUND"]);
 		for (const message of messagesOf(result)) {
-			expect(message, `error must not leak a filesystem path: ${message}`).not.toMatch(ABSOLUTE_PATH_PATTERN);
+			expect(message, `error must not leak a filesystem path: ${message}`).not.toMatch(
+				ABSOLUTE_PATH_PATTERN,
+			);
 		}
 	});
 
@@ -222,8 +253,12 @@ describe("nav — a broken navigation source fails cleanly", () => {
 		const message = messagesOf(result).join(" ");
 		expect(message, `error must name the navigation: ${message}`).toContain("partners");
 		expect(message, `error must state the navigation is unusable: ${message}`).toMatch(/unusable/i);
-		expect(message, `error must not leak a filesystem path: ${message}`).not.toMatch(ABSOLUTE_PATH_PATTERN);
+		expect(message, `error must not leak a filesystem path: ${message}`).not.toMatch(
+			ABSOLUTE_PATH_PATTERN,
+		);
 		expect(message, `error must not contain raw parser output: ${message}`).not.toMatch(/yaml/i);
-		expect(message, `error must not contain parser line:column markers: ${message}`).not.toMatch(/\d+:\d+/);
+		expect(message, `error must not contain parser line:column markers: ${message}`).not.toMatch(
+			/\d+:\d+/,
+		);
 	});
 });

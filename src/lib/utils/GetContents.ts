@@ -19,7 +19,13 @@ type ResolvedContentPath = {
 };
 
 export class getContentsClass {
-	private static readonly _CONTENT_PATH = path.join(import.meta.dirname, "..", "..", "data", "content");
+	private static readonly _CONTENT_PATH = path.join(
+		import.meta.dirname,
+		"..",
+		"..",
+		"data",
+		"content",
+	);
 
 	public static get CONTENT_PATH() {
 		return getContentsClass._CONTENT_PATH;
@@ -130,24 +136,30 @@ export class getContentsClass {
 	 */
 	private static resolveContentPath(inputPath: string): ResolvedContentPath {
 		const invalid = (reason: string): ContentAccessError =>
-			new ContentAccessError(`Invalid content path: ${reason}.`, ContentAccessErrorCode.INVALID_CONTENT_PATH);
+			new ContentAccessError(
+				`Invalid content path: ${reason}.`,
+				ContentAccessErrorCode.INVALID_CONTENT_PATH,
+			);
 
 		if (typeof inputPath !== "string") throw invalid("expected a string path");
 		if (inputPath.includes("\0")) throw invalid("null bytes are not allowed");
-		if (path.isAbsolute(inputPath) || path.win32.isAbsolute(inputPath)) throw invalid("absolute paths are not allowed");
+		if (path.isAbsolute(inputPath) || path.win32.isAbsolute(inputPath))
+			throw invalid("absolute paths are not allowed");
 
 		const segments = inputPath
 			.split(/[\\/]+/)
 			.filter((segment) => segment.length > 0 && segment !== ".");
 
-		if (segments.some((segment) => segment === "..")) throw invalid("parent references are not allowed");
+		if (segments.some((segment) => segment === ".."))
+			throw invalid("parent references are not allowed");
 
 		if (segments.length === 0 || segments.at(-1) !== "page.md") segments.push("page.md");
 
 		const relativePath = segments.join("/");
 		const absolutePath = path.resolve(this.CONTENT_PATH, relativePath);
 
-		if (!this.isInside(this.CONTENT_PATH, absolutePath)) throw invalid("the path escapes the content root");
+		if (!this.isInside(this.CONTENT_PATH, absolutePath))
+			throw invalid("the path escapes the content root");
 
 		this.assertNoSymlinkEscape(absolutePath, invalid);
 
@@ -182,7 +194,9 @@ export class getContentsClass {
 	/** True when `target` is strictly inside `root` after normalization. */
 	private static isInside(root: string, target: string): boolean {
 		const rel = path.relative(root, target);
-		return rel.length > 0 && rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+		return (
+			rel.length > 0 && rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
+		);
 	}
 
 	/**
@@ -193,7 +207,8 @@ export class getContentsClass {
 	private static toContentAccessError(error: unknown, relativePath: string): ContentAccessError {
 		if (error instanceof ContentAccessError) return error;
 
-		const code = typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
+		const code =
+			typeof error === "object" && error !== null ? (error as { code?: unknown }).code : undefined;
 		if (code === "ENOENT") {
 			return new ContentAccessError(
 				`Content not found: "${relativePath}".`,

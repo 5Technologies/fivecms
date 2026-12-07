@@ -39,7 +39,10 @@ afterAll(() => {
 	if (tmpRoot) fs.rmSync(tmpRoot, { recursive: true, force: true });
 });
 
-function expectContentAccessError(run: () => unknown, code: ContentAccessErrorCode): ContentAccessError {
+function expectContentAccessError(
+	run: () => unknown,
+	code: ContentAccessErrorCode,
+): ContentAccessError {
 	try {
 		run();
 	} catch (error) {
@@ -52,27 +55,53 @@ function expectContentAccessError(run: () => unknown, code: ContentAccessErrorCo
 
 describe("resolveContentPath — rejected inputs", () => {
 	it("rejects POSIX absolute paths", () => {
-		expectContentAccessError(() => getContent(path.join(contentRoot, "real")), ContentAccessErrorCode.INVALID_CONTENT_PATH);
-		expectContentAccessError(() => getContent("/etc/passwd"), ContentAccessErrorCode.INVALID_CONTENT_PATH);
+		expectContentAccessError(
+			() => getContent(path.join(contentRoot, "real")),
+			ContentAccessErrorCode.INVALID_CONTENT_PATH,
+		);
+		expectContentAccessError(
+			() => getContent("/etc/passwd"),
+			ContentAccessErrorCode.INVALID_CONTENT_PATH,
+		);
 	});
 
 	it("rejects Windows absolute and UNC paths", () => {
-		expectContentAccessError(() => getContent("C:\\Windows\\win.ini"), ContentAccessErrorCode.INVALID_CONTENT_PATH);
-		expectContentAccessError(() => getContent("\\\\server\\share"), ContentAccessErrorCode.INVALID_CONTENT_PATH);
+		expectContentAccessError(
+			() => getContent("C:\\Windows\\win.ini"),
+			ContentAccessErrorCode.INVALID_CONTENT_PATH,
+		);
+		expectContentAccessError(
+			() => getContent("\\\\server\\share"),
+			ContentAccessErrorCode.INVALID_CONTENT_PATH,
+		);
 	});
 
 	it("rejects traversal inputs, including mixed segments and encoded separators", () => {
-		for (const payload of ["../outside", "real/../../outside", "..\\..\\outside", "a/../../outside"]) {
-			expectContentAccessError(() => getContent(payload), ContentAccessErrorCode.INVALID_CONTENT_PATH);
+		for (const payload of [
+			"../outside",
+			"real/../../outside",
+			"..\\..\\outside",
+			"a/../../outside",
+		]) {
+			expectContentAccessError(
+				() => getContent(payload),
+				ContentAccessErrorCode.INVALID_CONTENT_PATH,
+			);
 		}
 	});
 
 	it("rejects null bytes", () => {
-		expectContentAccessError(() => getContent("real/page.md\0.png"), ContentAccessErrorCode.INVALID_CONTENT_PATH);
+		expectContentAccessError(
+			() => getContent("real/page.md\0.png"),
+			ContentAccessErrorCode.INVALID_CONTENT_PATH,
+		);
 	});
 
 	it("rejects symlinked directories escaping the content root", () => {
-		const error = expectContentAccessError(() => getContent("evil"), ContentAccessErrorCode.INVALID_CONTENT_PATH);
+		const error = expectContentAccessError(
+			() => getContent("evil"),
+			ContentAccessErrorCode.INVALID_CONTENT_PATH,
+		);
 		expect(error.message.toLowerCase()).toContain("symlink");
 	});
 
@@ -83,7 +112,9 @@ describe("resolveContentPath — rejected inputs", () => {
 		} catch {
 			// rejection asserted below
 		}
-		const outsideCalls = readSpy.mock.calls.filter(([target]) => !String(target).startsWith(contentRoot));
+		const outsideCalls = readSpy.mock.calls.filter(
+			([target]) => !String(target).startsWith(contentRoot),
+		);
 		readSpy.mockRestore();
 		expect(outsideCalls).toHaveLength(0);
 	});
@@ -107,7 +138,10 @@ describe("resolveContentPath — accepted inputs", () => {
 
 describe("errors are client-safe", () => {
 	it("missing content raises CONTENT_NOT_FOUND without leaking absolute paths", () => {
-		const error = expectContentAccessError(() => getContent("nope"), ContentAccessErrorCode.CONTENT_NOT_FOUND);
+		const error = expectContentAccessError(
+			() => getContent("nope"),
+			ContentAccessErrorCode.CONTENT_NOT_FOUND,
+		);
 		expect(error.message).toContain("nope/page.md");
 		expect(error.message).not.toContain(contentRoot);
 		expect(error.message).not.toMatch(/(?:^|[\s'"])(?:\/[^'"\\\s]+){2,}/);
