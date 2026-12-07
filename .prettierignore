@@ -1,0 +1,14 @@
+# build output & dependencies (not source)
+dist
+coverage
+node_modules
+
+# lockfiles & generated artifacts
+package-lock.json
+
+# data fixtures & content (formatting would change file payloads)
+src/data
+src/lib/utils/__test__/mockedMdast.json
+features
+docs
+coverage

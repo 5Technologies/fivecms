@@ -1,50 +1,58 @@
 {
-  "name": "fivecms",
-  "version": "26.2.1",
-  "description": "A flat-file CMS designed to be as flexible as possible.",
-  "homepage": "https://github.com/BriceC74/fivecms#readme",
-  "bugs": {
-    "url": "https://github.com/BriceC74/fivecms/issues"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/BriceC74/fivecms.git"
-  },
-  "license": "ISC",
-  "author": "",
-  "type": "module",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
-  "scripts": {
-    "test": "vitest",
-    "type-check": "tsc --noEmit",
-    "copy-schemas": "mkdir -p dist/graphql/schemas && cp -rv src/graphql/schemas/* dist/graphql/schemas/",
-    "copy-data": "mkdir -p dist/data/ && cp -rv src/data/* dist/data/",
-    "build": "npm run type-check && npm run clean && swc src -d dist --strip-leading-paths && npm run copy-schemas && npm run copy-data",
-    "start": "node dist/index.js",
-    "build.start": "npm run build && npm run start",
-    "dev": "node src/index.ts",
-    "clean": "rm -rf dist"
-  },
-  "engines": {
-    "node": ">=22.18.0"
-  },
-  "dependencies": {
-    "@apollo/server": "^5.4.0",
-    "graphql": "^16.13.0",
-    "gray-matter": "^4.0.3",
-    "remark-parse": "^11.0.0",
-    "remark-stringify": "^11.0.0",
-    "unified": "^11.0.5",
-    "yaml": "^2.9.1"
-  },
-  "devDependencies": {
-    "@swc/cli": "^0.8.0",
-    "@swc/core": "^1.15.13",
-    "@types/node": "^25.3.0",
-    "@vitest/coverage-v8": "^4.0.18",
-    "typescript": "^5.9.3",
-    "vite": "^7.3.1",
-    "vitest": "^4.0.18"
-  }
+	"name": "fivecms",
+	"version": "26.2.1",
+	"description": "A flat-file CMS designed to be as flexible as possible.",
+	"homepage": "https://github.com/BriceC74/fivecms#readme",
+	"bugs": {
+		"url": "https://github.com/BriceC74/fivecms/issues"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/BriceC74/fivecms.git"
+	},
+	"license": "ISC",
+	"author": "",
+	"type": "module",
+	"main": "dist/index.js",
+	"types": "dist/index.d.ts",
+	"scripts": {
+		"test": "vitest",
+		"lint": "eslint .",
+		"lint:fix": "eslint . --fix",
+		"format": "prettier --write .",
+		"format:check": "prettier --check .",
+		"type-check": "tsc --noEmit",
+		"copy-schemas": "mkdir -p dist/graphql/schemas && cp -rv src/graphql/schemas/* dist/graphql/schemas/",
+		"copy-data": "mkdir -p dist/data/ && cp -rv src/data/* dist/data/",
+		"build": "npm run type-check && npm run clean && swc src -d dist --strip-leading-paths && npm run copy-schemas && npm run copy-data",
+		"start": "node dist/index.js",
+		"build.start": "npm run build && npm run start",
+		"dev": "node src/index.ts",
+		"clean": "rm -rf dist"
+	},
+	"engines": {
+		"node": ">=22.18.0"
+	},
+	"dependencies": {
+		"@apollo/server": "^5.4.0",
+		"graphql": "^16.13.0",
+		"gray-matter": "^4.0.3",
+		"remark-parse": "^11.0.0",
+		"remark-stringify": "^11.0.0",
+		"unified": "^11.0.5",
+		"yaml": "^2.9.1"
+	},
+	"devDependencies": {
+		"@swc/cli": "^0.8.0",
+		"@swc/core": "^1.15.13",
+		"@types/node": "^25.3.0",
+		"@vitest/coverage-v8": "^4.0.18",
+		"eslint": "^9.39.5",
+		"eslint-config-prettier": "^10.1.9",
+		"prettier": "^3.10.2",
+		"typescript": "^5.9.3",
+		"typescript-eslint": "^8.74.0",
+		"vite": "^7.3.1",
+		"vitest": "^4.0.18"
+	}
 }
