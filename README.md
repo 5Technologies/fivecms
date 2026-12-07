@@ -6,6 +6,8 @@
 
 [See more about the principles](docs/PRINCIPLES.md)
 
+[See the branch workflow](docs/WORKFLOW.md) (`feature → staging → main`, green CI required at every merge)
+
 This project is a core of a CMS. It is designed to be as flexible as possible.
 
 The idea is simple you have 2 core folders inside the src/data directory :
