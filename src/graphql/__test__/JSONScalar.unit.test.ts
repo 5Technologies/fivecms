@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApolloServer } from "@apollo/server";
 import { typeDefs } from "../schemas";
+import { jsonScalar } from "../scalars/JSONScalar";
 
 /**
  * Unit tests for the `JSON` scalar contract declared in content.graphql (TK-12).
@@ -41,6 +42,7 @@ async function serializeThroughSchema(value: unknown) {
 	const server = new ApolloServer({
 		typeDefs,
 		resolvers: {
+			JSON: jsonScalar,
 			Query: {
 				content: () => ({ frontmatter: value }),
 			},
