@@ -1,8 +1,8 @@
 import { beforeEach, vi, describe, expect, it } from "vitest";
-import { getContent, getContents, getContentsClass, getMarkdown } from "../GetContents";
+import { getContent, getContents, getContentsClass, getMarkdown } from "../getContents.js";
 import fs from "node:fs";
 import * as matter from "gray-matter";
-import { parseMarkdown } from "../ParseMarkdown";
+import { parseMarkdown } from "../parseMarkdown.js";
 
 let spiedGM = vi.spyOn(getContentsClass, "getMarkdown");
 let spiedGC = vi.spyOn(getContentsClass, "getContent");
@@ -10,7 +10,7 @@ let spiedGCP = vi.spyOn(getContentsClass, "CONTENT_PATH", "get");
 let spiedRDS = vi.spyOn(fs, "readdirSync");
 let spiedRFS = vi.spyOn(fs, "readFileSync");
 vi.mock("gray-matter", { spy: true });
-vi.mock("../parseMarkdown", { spy: true });
+vi.mock("../parseMarkdown.js", { spy: true });
 
 let mockedFrontmatter = {
 	data: {
@@ -34,7 +34,7 @@ beforeEach(() => {
 	spiedRDS = vi.spyOn(fs, "readdirSync");
 	spiedRFS = vi.spyOn(fs, "readFileSync");
 	vi.mock("gray-matter", { spy: true });
-	vi.mock("../ParseMarkdown", { spy: true });
+	vi.mock("../parseMarkdown.js", { spy: true });
 
 	spiedGCP.mockImplementation(() => "/test/path");
 

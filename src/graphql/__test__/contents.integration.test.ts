@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import path from "node:path";
 import { ApolloServer } from "@apollo/server";
-import { typeDefs } from "../schemas";
-import { resolvers } from "../resolvers";
-import { getContentsClass } from "../../lib/utils/GetContents";
+import { typeDefs } from "../schemas.js";
+import { resolvers } from "../resolvers.js";
+import { getContentsClass } from "../../lib/utils/getContents.js";
 
 /**
  * Integration tests for the `contents` and `content` queries — the GraphQL

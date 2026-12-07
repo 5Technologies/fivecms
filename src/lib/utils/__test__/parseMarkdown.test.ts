@@ -8,11 +8,15 @@ import {
 	ParseMarkdown,
 	parseMarkdown,
 	transformSection,
-} from "../ParseMarkdown";
-import mockedMdastJSON from "./mockedMdast.json";
-import { RootContent } from "mdast";
+} from "../parseMarkdown.js";
+import mockedMdastJSON from "./mockedMdast.json" with { type: "json" };
+import { Root, RootContent } from "mdast";
 
-let mockedMdast = structuredClone(mockedMdastJSON);
+// The JSON fixture mirrors an mdast tree: type it once at the fixture boundary
+// so the tests manipulate real MDAST types instead of loose JSON shapes.
+const cloneFixture = (): Root => structuredClone(mockedMdastJSON) as unknown as Root;
+
+let mockedMdast = cloneFixture();
 
 const md = `
 
@@ -93,7 +97,7 @@ beforeEach(() => {
 	vi.resetAllMocks();
 	vi.restoreAllMocks();
 
-	mockedMdast = structuredClone(mockedMdastJSON);
+	mockedMdast = cloneFixture();
 
 	mdast = [
 		{ type: "paragraph", children: [{ type: "text", value: `--"ComponentA` }] },

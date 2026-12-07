@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { ApolloServer } from "@apollo/server";
-import { typeDefs } from "../schemas";
-import { resolvers } from "../resolvers";
+import { typeDefs } from "../schemas.js";
+import { resolvers } from "../resolvers.js";
 
 /**
  * RED integration tests for the `nav` query, derived from features/nav.feature (TK-8).
@@ -74,7 +74,7 @@ async function queryNav(name: string) {
 }
 
 function itemsOf(result: Awaited<ReturnType<typeof queryNav>>): NavItem[] {
-	return ((result.data as { nav?: NavItem[] } | null)?.nav ?? []) as NavItem[];
+	return (result.data as { nav?: NavItem[] } | null)?.nav ?? [];
 }
 
 function messagesOf(result: Awaited<ReturnType<typeof queryNav>>): string[] {

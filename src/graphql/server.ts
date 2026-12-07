@@ -1,7 +1,7 @@
 import { ApolloServer } from "@apollo/server";
 import { startStandaloneServer } from "@apollo/server/standalone";
-import { typeDefs } from "./schemas";
-import { resolvers } from "./resolvers";
+import { typeDefs } from "./schemas.js";
+import { resolvers } from "./resolvers.js";
 
 /**
  * Run an Apollo instance that handles graphql queries and give a web interface.

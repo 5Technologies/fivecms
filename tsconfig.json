@@ -4,9 +4,11 @@
 		"outDir": "dist",
 		"lib": ["ESNext"],
 		"target": "esnext",
-		"module": "esnext",
-		"moduleResolution": "bundler",
+		"module": "nodenext",
+		"moduleResolution": "nodenext",
 		"esModuleInterop": true,
+		"strict": true,
 		"types": ["node"]
-	}
+	},
+	"include": ["src", "vitest.config.ts"]
 }

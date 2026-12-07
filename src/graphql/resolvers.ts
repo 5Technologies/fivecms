@@ -1,10 +1,10 @@
 import { GraphQLError } from "graphql";
-import { getContents, getContent, type Content } from "../lib/utils/GetContents";
-import { ContentAccessError, ContentAccessErrorCode } from "../lib/utils/ContentAccessError";
-import { getNavigation, type NavItem } from "../lib/utils/GetNavigation";
-import { NavigationError, NavigationErrorCode } from "../lib/utils/NavigationError";
-import type { FiveElement, FiveMarkdown } from "../lib/utils/ParseMarkdown";
-import { jsonScalar } from "./scalars/JSONScalar";
+import { getContents, getContent, type Content } from "../lib/utils/getContents.js";
+import { ContentAccessError, ContentAccessErrorCode } from "../lib/utils/contentAccessError.js";
+import { getNavigation, type NavItem } from "../lib/utils/getNavigation.js";
+import { NavigationError, NavigationErrorCode } from "../lib/utils/navigationError.js";
+import type { FiveElement, FiveMarkdown } from "../lib/utils/parseMarkdown.js";
+import { jsonScalar } from "./scalars/jsonScalar.js";
 
 /** A component payload carrying the remaining resolver depth for nested children. */
 type ResolvableComponent = FiveMarkdown & { _resolverDepth?: number };
@@ -69,7 +69,7 @@ export const resolvers = {
 		},
 	},
 	Component: {
-		children: async (parent: ResolvableComponent, { depth = 3 }: { depth?: number }) => {
+		children: (parent: ResolvableComponent, { depth = 3 }: { depth?: number }) => {
 			if (depth <= 0 || !parent.children) return null;
 
 			return parent.children.map((child): ResolvableComponent => ({

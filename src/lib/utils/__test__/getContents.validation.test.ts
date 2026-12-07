@@ -3,9 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { GraphQLError } from "graphql";
-import { getContent, getContentsClass } from "../GetContents";
-import { ContentAccessError, ContentAccessErrorCode } from "../ContentAccessError";
-import { resolvers } from "../../../graphql/resolvers";
+import { getContent, getContentsClass } from "../getContents.js";
+import { ContentAccessError, ContentAccessErrorCode } from "../contentAccessError.js";
+import { resolvers } from "../../../graphql/resolvers.js";
 
 /**
  * Unit tests for the content path validation added in TK-5.
