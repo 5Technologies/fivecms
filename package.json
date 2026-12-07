@@ -15,6 +15,9 @@
 	"type": "module",
 	"main": "dist/index.js",
 	"types": "dist/index.d.ts",
+	"files": [
+		"dist"
+	],
 	"scripts": {
 		"test": "vitest",
 		"lint": "eslint .",
@@ -24,7 +27,8 @@
 		"type-check": "tsc --noEmit",
 		"copy-schemas": "mkdir -p dist/graphql/schemas && cp -rv src/graphql/schemas/* dist/graphql/schemas/",
 		"copy-data": "mkdir -p dist/data/ && cp -rv src/data/* dist/data/",
-		"build": "npm run type-check && npm run clean && swc src -d dist --strip-leading-paths && npm run copy-schemas && npm run copy-data",
+		"build": "npm run type-check && npm run clean && swc src -d dist --strip-leading-paths && npm run clean:dist-tests && npm run copy-schemas && npm run copy-data",
+		"clean:dist-tests": "find dist -type d -name __test__ -prune -exec rm -rf {} +",
 		"start": "node dist/index.js",
 		"build.start": "npm run build && npm run start",
 		"dev": "node src/index.ts",
