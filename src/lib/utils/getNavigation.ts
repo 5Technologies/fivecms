@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
-import { NavigationError, NavigationErrorCode } from "./NavigationError";
+import { NavigationError, NavigationErrorCode } from "./navigationError.js";
 
 /** A navigation item as served by the storage layer, faithful to its YAML source. */
 export type NavItem = {

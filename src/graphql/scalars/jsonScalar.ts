@@ -69,11 +69,10 @@ function toJsonSafeValue(value: unknown, location: string, ancestors: Set<object
 		case "symbol":
 		case "undefined":
 			throw rejection(location, `"${typeof value}" values are not JSON-serializable`);
-		default:
-			if (typeof value !== "object") {
-				throw rejection(location, `"${typeof value}" values are not JSON-serializable`);
-			}
+		case "object":
 			return normalizeObject(value, location, ancestors);
+		default:
+			throw rejection(location, `"${typeof value}" values are not JSON-serializable`);
 	}
 }
 

@@ -70,3 +70,28 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  audit:
+    name: npm audit (production)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Production advisories are gated here (TK-18 / M4). One known high remains:
+      # @graphql-tools/utils, pulled transitively by @apollo/server via
+      # @graphql-tools/schema; its patched line requires a breaking major, so the
+      # job fails the pipeline on critical findings and surfaces highs in the log
+      # until the upstream major is planned as app work.
+      - name: npm audit (production)
+        run: npm audit --omit=dev --audit-level=critical
