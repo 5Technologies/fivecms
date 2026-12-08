@@ -6,16 +6,14 @@ import { typeDefs } from "../schemas.js";
 import { resolvers } from "../resolvers.js";
 
 /**
- * RED integration tests for the `nav` query, derived from features/nav.feature (TK-8).
+ * Integration tests for the `nav` query, derived from features/nav.feature (TK-8).
  *
  * An Apollo server is instantiated in-process and queried through
  * `executeOperation`: no HTTP listener, no extra client dependency.
  *
- * No `nav` resolver exists yet, so every scenario below is expected to FAIL
- * (the schema declares `nav(name:)` but the resolver map does not implement
- * it, so execution yields "Cannot return null for non-nullable field
- * Query.nav." instead of the specified contract). These tests must turn
- * GREEN once the resolver lands; production code is NOT modified here.
+ * These are characterization tests of the implemented contract (resolver
+ * landed in TK-10); they guard the behavior against regressions and are
+ * extended scenario by scenario as coverage gaps are found (TK-28).
  *
  * Contract asserted (from the .feature decisions):
  * - items are served faithfully, in source order, with id/title/slug/url;
@@ -24,6 +22,8 @@ import { resolvers } from "../resolvers.js";
  * - an unknown navigation name fails with NOT_FOUND naming the navigation;
  * - a missing source file fails with NOT_FOUND;
  * - an invalid YAML source fails cleanly, stating the navigation is unusable;
+ * - an unreadable source, and a source that is not a list of items, fail
+ *   cleanly stating the navigation is unusable (TK-28 characterization);
  * - no error ever leaks a filesystem path or raw parser output.
  */
 
@@ -110,12 +110,29 @@ const BROKEN_YAML = `- title: Acme
   slug: [unclosed
 `;
 
-const FIXTURE_NAMES = ["footer", "blank", "partners"] as const;
+const NOT_A_LIST_YAML = `title: Acme
+`;
+
+const UNREADABLE_YAML = `- title: Acme
+  slug: /acme
+  url: /acme
+`;
+
+/** `events` is created by the unreadable-source test itself; `links` below. */
+const FIXTURE_NAMES = ["footer", "blank", "partners", "links", "events"] as const;
+
+/**
+ * A `chmod 000` fixture yields EACCES only for non-root readers: root ignores
+ * file permission bits. Runs as root skip the unreadable-source tests instead
+ * of passing vacuously; CI (ubuntu runners, non-root) always executes them.
+ */
+const runningAsRoot = typeof process.getuid === "function" && process.getuid() === 0;
 
 beforeAll(() => {
 	writeNavSource("footer", FOOTER_YAML);
 	writeNavSource("blank", "[]\n");
 	writeNavSource("partners", BROKEN_YAML);
+	writeNavSource("links", NOT_A_LIST_YAML);
 });
 
 afterAll(async () => {
@@ -261,4 +278,48 @@ describe("nav — a broken navigation source fails cleanly", () => {
 			/\d+:\d+/,
 		);
 	});
+
+	// Characterization of nav.feature: "The navigation source is not a list of items" (Fix 4, TK-28).
+	it("fails with a clean unusable-navigation error when the source is not a list of items", async () => {
+		const result = await queryNav("links");
+
+		expect(result.errors, 'nav("links") must fail').toBeDefined();
+
+		const message = messagesOf(result).join(" ");
+		expect(message, `error must name the navigation: ${message}`).toContain("links");
+		expect(message, `error must state the navigation is unusable: ${message}`).toMatch(/unusable/i);
+		expect(message, `error must not leak a filesystem path: ${message}`).not.toMatch(
+			ABSOLUTE_PATH_PATTERN,
+		);
+	});
+
+	// Characterization of nav.feature: "The navigation source exists but cannot be read" (Fix 2, TK-28).
+	it.skipIf(runningAsRoot)(
+		"fails with a clean unusable-navigation error when the source exists but cannot be read",
+		async () => {
+			const sourcePath = path.join(NAV_SOURCE_DIR, "events.yaml");
+			fs.writeFileSync(sourcePath, UNREADABLE_YAML, "utf-8");
+			fs.chmodSync(sourcePath, 0o000);
+
+			try {
+				const result = await queryNav("events");
+
+				expect(result.errors, 'nav("events") must fail').toBeDefined();
+
+				const message = messagesOf(result).join(" ");
+				expect(message, `error must name the navigation: ${message}`).toContain("events");
+				expect(message, `error must state the navigation is unusable: ${message}`).toMatch(
+					/unusable/i,
+				);
+				expect(message, `error must not leak a filesystem path: ${message}`).not.toMatch(
+					ABSOLUTE_PATH_PATTERN,
+				);
+				expect(message, `error must not leak a raw filesystem error: ${message}`).not.toMatch(
+					/EACCES|EPERM/,
+				);
+			} finally {
+				fs.chmodSync(sourcePath, 0o600);
+			}
+		},
+	);
 });
