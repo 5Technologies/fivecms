@@ -6,7 +6,15 @@ import prettierConfig from "eslint-config-prettier";
 
 export default tseslint.config(
 	{
-		ignores: ["dist/**", "coverage/**", "node_modules/**", ".github/**", "features/**", "docs/**"],
+		ignores: [
+			"dist/**",
+			"coverage/**",
+			"node_modules/**",
+			".github/**",
+			"features/**",
+			"docs/**",
+			"tmp/**",
+		],
 	},
 	eslint.configs.recommended,
 	tseslint.configs.strictTypeChecked,
@@ -46,16 +54,13 @@ export default tseslint.config(
 	},
 	{
 		// Test files manipulate loosely typed GraphQL responses and fixtures.
-		files: ["src/**/__test__/**/*.{ts,tsx}", "src/**/*.test.ts", "src/**/*.spec.ts"],
+		files: ["src/**/__tests__/**/*.{ts,tsx}", "src/**/*.test.ts", "src/**/*.spec.ts"],
 		rules: {
 			"@typescript-eslint/no-base-to-string": "warn",
 			"@typescript-eslint/no-unnecessary-type-assertion": "warn",
 			"@typescript-eslint/restrict-template-expressions": "warn",
-			// The M4 dependency refresh resolves vitest to 4.1, which marks the
-			// toBeCalled* aliases deprecated (12 call sites in src tests). Renaming
-			// them is a src change outside this hygiene PR's scope: warn now, fix in
-			// app work; the rule stays an error for production code.
-			"@typescript-eslint/no-deprecated": "warn",
+			// The deprecated toBeCalled* aliases were renamed to toHaveBeenCalled*
+			// (TK-22 / L-series), so no-deprecated stays an error in tests too.
 		},
 	},
 	{
