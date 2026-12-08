@@ -29,7 +29,8 @@ Feature: Named navigation queries
 
     Scenario: A simple navigation item has no children
       When the navigation "header" is queried
-      Then no navigation item has children
+      Then no navigation item reports children
+      # Absent (null) and empty children lists are both accepted as "no children".
 
     Scenario: A navigation with nested items returns its children
       Given a navigation "footer" declared as:
@@ -68,12 +69,24 @@ Feature: Named navigation queries
       And the error names the unknown navigation "main-menu"
       And the error reveals no file system path
 
+    Scenario: A navigation name that is not a safe identifier is rejected
+      When the navigation "../content/locales" is queried
+      Then the query fails with a NOT_FOUND error
+      And the error does not echo the requested name
+      And the error reveals no file system path
+
   Rule: A broken navigation source fails cleanly
 
-    Scenario: The navigation source file is missing
-      Given the source file of the navigation "events" is missing
+    # A missing source file is the same code path as an unknown navigation
+    # (ENOENT -> NOT_FOUND), so it is not specified separately here. The
+    # distinct third state -- the source exists but cannot be read -- is
+    # specified below; its deterministic setup will require a file-permissions
+    # fixture when cucumber-js is introduced (M5).
+
+    Scenario: The navigation source exists but cannot be read
+      Given the source file of the navigation "events" exists but is unreadable
       When the navigation "events" is queried
-      Then the query fails with a NOT_FOUND error
+      Then the query fails with an error stating the navigation "events" is unusable
       And the error reveals no file system path
 
     Scenario: The navigation source is not valid YAML
@@ -85,3 +98,21 @@ Feature: Named navigation queries
       When the navigation "partners" is queried
       Then the query fails with an error stating the navigation "partners" is unusable
       And the error reveals no file system path and no raw parser output
+
+    Scenario: The navigation source is not a list of items
+      Given a navigation "links" declared as:
+        """
+        title: Acme
+        """
+      When the navigation "links" is queried
+      Then the query fails with an error stating the navigation "links" is unusable
+      And the error reveals no file system path
+
+    Scenario: An item is missing a required field
+      Given a navigation "links" declared as:
+        """
+        - title: Acme
+        """
+      When the navigation "links" is queried
+      Then the query fails with an error stating the navigation "links" is unusable
+      And the error reveals no file system path
