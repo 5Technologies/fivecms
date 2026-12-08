@@ -6,9 +6,11 @@ node_modules
 # lockfiles & generated artifacts
 package-lock.json
 
+# local scratch (validated outputs, never source)
+tmp
+
 # data fixtures & content (formatting would change file payloads)
 src/data
-src/lib/utils/__test__/mockedMdast.json
+src/lib/utils/__tests__/mockedMdast.json
 features
 docs
-coverage

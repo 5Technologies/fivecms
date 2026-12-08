@@ -7,7 +7,6 @@ This directory contains all content files separate from the codebase.
 - `content/` - All markdown content files with frontmatter
 - `locales/` - PO translation files (mirroring content structure)
 - `nav/` - YAML navigation configuration files
-- `images/` - optimized image assets
 
 ## Design Principle
 
