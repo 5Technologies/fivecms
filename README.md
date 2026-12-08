@@ -42,7 +42,7 @@ The page.md file is a markdown file with a front matter support.
 ### Locales
 
 It contains all translations in a po file.
-he is a mirror of the content folder structure.
+It is a mirror of the content folder structure.
 
 ```
 locales
@@ -69,6 +69,17 @@ If you want to create a new language, you need to create a new file inside each 
 Graphql is a query language for APIs and a runtime for fulfilling those queries with your existing data.
 And it's a mature technology, used by many companies like Facebook, Netflix, etc.
 It can be implemented in a lot of languages, and it's easy to learn.
+
+### Behavioral specifications (Gherkin)
+
+`features/nav.feature` is a Gherkin specification of the `nav` GraphQL query:
+it documents the expected navigation behaviour in plain language and was the
+source of the `nav` integration tests (`src/graphql/__tests__/nav.integration.test.ts`).
+
+Status: the feature file is documentation only — CI does not execute it.
+Running it with cucumber-js is an open decision (TK-18 audit item M5) and will be
+added to CI only once that decision is made; until then keep the feature file and
+the nav integration tests in sync manually.
 
 ## Installation
 

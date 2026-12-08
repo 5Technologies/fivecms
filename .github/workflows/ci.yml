@@ -65,8 +65,9 @@ jobs:
       - name: Type check
         run: npm run type-check
 
-      - name: Unit tests
-        run: npx vitest run
+      # L6 (TK-18 audit): @vitest/coverage-v8 is used here, not left installed-but-idle.
+      - name: Unit tests (with coverage)
+        run: npm run test:run -- --coverage
 
       - name: Build
         run: npm run build
