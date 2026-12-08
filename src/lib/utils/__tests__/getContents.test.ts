@@ -68,7 +68,7 @@ describe("getContents", () => {
 
 		getContents();
 
-		expect(spiedGC).toBeCalledTimes(2);
+		expect(spiedGC).toHaveBeenCalledTimes(2);
 		expect(spiedGC).toHaveBeenNthCalledWith(1, "page.md");
 		expect(spiedGC).toHaveBeenNthCalledWith(2, "about/page.md");
 	});
@@ -108,15 +108,15 @@ describe("getContent", () => {
 
 		getContent(".");
 
-		expect(spiedGM).toBeCalledTimes(1);
+		expect(spiedGM).toHaveBeenCalledTimes(1);
 		expect(spiedGM).toHaveBeenNthCalledWith(1, "/test/path/page.md");
 	});
 
 	it(`shoudl call "parseMarkdown"`, () => {
 		getContent(".");
 
-		expect(parseMarkdown).toBeCalledTimes(1);
-		expect(parseMarkdown).toBeCalledWith("# Mocked markdown");
+		expect(parseMarkdown).toHaveBeenCalledTimes(1);
+		expect(parseMarkdown).toHaveBeenCalledWith("# Mocked markdown");
 	});
 
 	it("should return an array of content objects", () => {

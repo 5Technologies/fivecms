@@ -117,7 +117,7 @@ describe("parseMarkdown", () => {
 
 		parseMarkdown(md);
 
-		expect(spiedOn).toBeCalledWith(mockedMdast.children);
+		expect(spiedOn).toHaveBeenCalledWith(mockedMdast.children);
 	});
 
 	it("should parse markdown", () => {
@@ -138,8 +138,8 @@ describe("getSections", () => {
 
 		getSections(mockedMdast.children);
 
-		expect(spiedOn).toBeCalledTimes(2);
-		expect(spiedOn).toBeCalledWith(mockedMdast.children);
+		expect(spiedOn).toHaveBeenCalledTimes(2);
+		expect(spiedOn).toHaveBeenCalledWith(mockedMdast.children);
 	});
 
 	it("should return 2 sections", () => {
@@ -156,7 +156,7 @@ describe("getSection", () => {
 
 		getSection(mockedMdast.children);
 
-		expect(spiedFSI).toBeCalledWith(mockedMdast.children);
+		expect(spiedFSI).toHaveBeenCalledWith(mockedMdast.children);
 	});
 
 	it("should call findEndIndex", () => {
@@ -165,7 +165,7 @@ describe("getSection", () => {
 
 		getSection(mockedMdast.children);
 
-		expect(spiedFEI).toBeCalledWith({
+		expect(spiedFEI).toHaveBeenCalledWith({
 			mdast: mockedMdast.children,
 			startIndex: 0,
 		});
@@ -180,8 +180,8 @@ describe("getSection", () => {
 
 		const result = getSection(mdast);
 
-		expect(spiedTS).toBeCalledTimes(1);
-		expect(spiedTS).toBeCalledWith([mdast[0], mdast[1], mdast[2]]);
+		expect(spiedTS).toHaveBeenCalledTimes(1);
+		expect(spiedTS).toHaveBeenCalledWith([mdast[0], mdast[1], mdast[2]]);
 		expect(result).toStrictEqual({ endIndex: 3, section: mockedComponentA });
 	});
 
@@ -243,7 +243,7 @@ describe("transformSection", () => {
 
 		transformSection(mdast);
 
-		expect(spiedOn).toBeCalledTimes(2);
+		expect(spiedOn).toHaveBeenCalledTimes(2);
 		expect(spiedOn).toHaveBeenNthCalledWith(
 			1,
 			[
