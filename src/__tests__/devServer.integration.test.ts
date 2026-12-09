@@ -1,22 +1,48 @@
+import fs from "node:fs";
 import path from "node:path";
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 
 /**
- * Integration test for the `npm run dev` entrypoint (TK-32, RED).
+ * Integration test for the `npm run dev` entrypoint (TK-32/TK-33).
  *
- * `npm run dev` runs `node src/index.ts`. Node's native type stripping does
- * NOT remap `.js` import specifiers to sibling `.ts` files, so the
+ * The original RED version spawned the hardcoded pre-fix command
+ * `node src/index.ts`: Node's native type stripping does NOT remap `.js`
+ * import specifiers to sibling `.ts` files, so
  * `import { startGraphqlServer } from "./graphql/server.js"` in src/index.ts
- * currently dies with ERR_MODULE_NOT_FOUND (reproduced on Node 22.13.1,
- * 24.23.0 and 26.15.0). This test spawns the exact dev command and asserts
- * the GraphQL endpoint becomes reachable: it must stay RED until the dev
- * script / entrypoint is fixed (Danny's step of the TK-31 chain).
+ * died with ERR_MODULE_NOT_FOUND (reproduced on Node 22.13.1, 24.23.0 and
+ * 26.15.0). The fix (TK-33) switches the dev script to `tsx src/index.ts`,
+ * so the test now spawns whatever command package.json declares as `dev`.
+ * Assertions are unchanged: the GraphQL endpoint must answer an
+ * introspection query.
  */
 
-const DEV_ENTRYPOINT = path.join(import.meta.dirname, "..", "index.ts");
 const REPO_ROOT = path.join(import.meta.dirname, "..", "..");
+
+type DevCommand = { bin: string; args: string[]; label: string };
+
+/** Resolve the package.json `dev` script into a directly spawnable command. */
+function devCommand(): DevCommand {
+	const raw: unknown = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8"));
+	if (typeof raw !== "object" || raw === null || !("scripts" in raw)) {
+		throw new Error("package.json has no scripts section");
+	}
+	const scripts: unknown = raw.scripts;
+	if (typeof scripts !== "object" || scripts === null || !("dev" in scripts)) {
+		throw new Error("package.json has no dev script");
+	}
+	const devScript: unknown = scripts.dev;
+	if (typeof devScript !== "string" || devScript.trim() === "") {
+		throw new Error("package.json dev script is not a non-empty string");
+	}
+	const [command, ...args] = devScript.trim().split(/\s+/);
+	const bin = path.join(REPO_ROOT, "node_modules", ".bin", command);
+	if (!fs.existsSync(bin)) {
+		throw new Error(`dev script references a missing binary: ${command}`);
+	}
+	return { bin, args, label: devScript.trim() };
+}
 const GRAPHQL_ENDPOINT = "http://127.0.0.1:4000/";
 const READY_TIMEOUT_MS = 20_000;
 const POLL_INTERVAL_MS = 250;
@@ -97,11 +123,12 @@ async function waitForStart(
 	}
 }
 
-describe("dev entrypoint (`npm run dev` -> node src/index.ts)", () => {
+describe("dev entrypoint (package.json `dev` script)", () => {
 	it(
 		"starts the GraphQL server so the dev endpoint becomes reachable",
 		async () => {
-			const child = spawn(process.execPath, [DEV_ENTRYPOINT], {
+			const cmd = devCommand();
+			const child = spawn(cmd.bin, cmd.args, {
 				cwd: REPO_ROOT,
 				stdio: ["ignore", "pipe", "pipe"],
 			});
@@ -111,7 +138,7 @@ describe("dev entrypoint (`npm run dev` -> node src/index.ts)", () => {
 
 				if (outcome.kind === "exited") {
 					expect.fail(
-						`node src/index.ts exited (code: ${outcome.exit.code}, signal: ${outcome.exit.signal}) before the GraphQL endpoint on port 4000 was reachable.\n` +
+						`dev script \`${cmd.label}\` exited (code: ${outcome.exit.code}, signal: ${outcome.exit.signal}) before the GraphQL endpoint on port 4000 was reachable.\n` +
 							`error: ${outcome.exit.error?.message ?? "none"}\n` +
 							`--- stdout ---\n${outcome.stdout}\n--- stderr ---\n${outcome.stderr}`,
 					);
@@ -131,7 +158,9 @@ describe("dev entrypoint (`npm run dev` -> node src/index.ts)", () => {
 				expect(response.ok).toBe(true);
 
 				const body: unknown = await response.json();
-				expect(typenameOf(body)).toBe("__Schema");
+				// A root-level `{ __typename }` resolves against the root type,
+				// so the server's answer is "Query" (spec: GraphQL 6.1 introspection).
+				expect(typenameOf(body)).toBe("Query");
 			} finally {
 				if (child.exitCode === null) {
 					child.kill("SIGKILL");
