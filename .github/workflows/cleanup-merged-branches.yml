@@ -1,0 +1,108 @@
+name: Clean up merged branches
+
+# Deletes short-lived work branches whose pull request into `staging` or `main`
+# was merged, after a successful `Promote staging to main` run. Complement to
+# the repository "automatically delete head branches" setting: it also sweeps
+# branches merged before that setting existed.
+#
+# Safety rules:
+# - `main` and `staging` are never deleted.
+# - A branch with an open pull request is never deleted.
+# - A branch without a merged pull request into `main`/`staging` is never
+#   deleted (it may still hold unmerged work); it is listed in the summary.
+
+on:
+  workflow_run:
+    workflows: [Promote staging to main]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: cleanup-merged-branches
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Delete merged work branches
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Plan deletions
+        id: plan
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const protectedBranches = new Set(["main", "staging"]);
+            const branches = await github.paginate(github.rest.repos.listBranches, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              per_page: 100,
+            });
+            const deletable = [];
+            const skipped = [];
+            for (const branch of branches) {
+              const name = branch.name;
+              if (protectedBranches.has(name)) continue;
+              const prs = await github.paginate(github.rest.pulls.list, {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                state: "all",
+                head: `${context.repo.owner}:${name}`,
+                per_page: 100,
+              });
+              if (prs.some((pr) => pr.state === "open")) {
+                skipped.push(`${name}: open pull request`);
+                continue;
+              }
+              const merged = prs.some(
+                (pr) =>
+                  pr.merged_at && (pr.base.ref === "main" || pr.base.ref === "staging"),
+              );
+              if (merged) {
+                deletable.push(name);
+              } else {
+                skipped.push(`${name}: no merged pull request into main or staging`);
+              }
+            }
+            core.setOutput("deletable", deletable.join("\n"));
+            const lines = [
+              "### Branch cleanup",
+              `Eligible for deletion: ${deletable.length ? "`" + deletable.join("`, `") + "`" : "none"}`,
+              `Skipped: ${skipped.length ? skipped.join("; ") : "none"}`,
+            ];
+            await core.summary.addRaw(lines.join("\n")).write();
+            if (deletable.length === 0) {
+              core.info("No merged work branches to delete.");
+            }
+
+      - name: Checkout main
+        if: steps.plan.outputs.deletable != ''
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Delete merged branches
+        if: steps.plan.outputs.deletable != ''
+        env:
+          DELETABLE: ${{ steps.plan.outputs.deletable }}
+        run: |
+          set -euo pipefail
+          while IFS= read -r branch; do
+            [ -n "$branch" ] || continue
+            if [ "$branch" = "main" ] || [ "$branch" = "staging" ]; then
+              echo "refusing to delete protected branch: $branch"
+              continue
+            fi
+            if ! printf '%s' "$branch" | grep -Eq '^[A-Za-z0-9._/-]+$'; then
+              echo "refusing to delete branch with unexpected name: $branch"
+              continue
+            fi
+            git push origin --delete "refs/heads/$branch"
+            echo "deleted: $branch"
+          done <<EOF
+          $DELETABLE
+          EOF
