@@ -33,8 +33,6 @@ beforeEach(() => {
 	spiedGCP = vi.spyOn(getContentsClass, "CONTENT_PATH", "get");
 	spiedRDS = vi.spyOn(fs, "readdirSync");
 	spiedRFS = vi.spyOn(fs, "readFileSync");
-	vi.mock("gray-matter", { spy: true });
-	vi.mock("../parseMarkdown.js", { spy: true });
 
 	spiedGCP.mockImplementation(() => "/test/path");
 
