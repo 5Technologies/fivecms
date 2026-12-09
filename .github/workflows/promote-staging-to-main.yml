@@ -1,0 +1,80 @@
+name: Promote staging to main
+
+# Promotes the content of `staging` onto `main` as a single clean commit after
+# the `CI` workflow completed green on `staging` (TK-29/TK-30 automation).
+#
+# Notes:
+# - GitHub only fires `workflow_run` triggers for workflow files that exist on
+#   the default branch (`main`), so this file must stay on `main` to work.
+# - Idempotence is a pure content comparison (`git diff main staging`): the
+#   squash promotion makes the two histories diverge by design, so commit
+#   ancestry is never used to decide whether a promotion is needed.
+# - A red or cancelled CI run never promotes: only `conclusion == 'success'`.
+# - The promotion is a fast-forward push of one commit whose parent is the
+#   current `main` tip. It never force-pushes and never touches `staging`.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [staging]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: promote-staging-to-main
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Squash-promote staging onto main
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Configure bot identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+
+      - name: Promote by content comparison (idempotent, never force-push)
+        env:
+          CI_RUN_URL: ${{ github.event.workflow_run.html_url }}
+          TRIGGERING_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          git fetch origin \
+            "+refs/heads/main:refs/remotes/origin/main" \
+            "+refs/heads/staging:refs/remotes/origin/staging"
+          if git diff --quiet refs/remotes/origin/main refs/remotes/origin/staging; then
+            echo "main and staging already have identical content: nothing to promote." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          staging_sha="$(git rev-parse refs/remotes/origin/staging)"
+          main_parent="$(git rev-parse refs/remotes/origin/main)"
+          message="chore(release): promote staging to main"
+          message+=$'\n\n'"Single clean commit carrying the exact content of staging"
+          message+=$'\n'"(${staging_sha}), promoted after green CI on staging."
+          if [ -n "${CI_RUN_URL:-}" ]; then
+            message+=$'\n\n'"Green CI run: ${CI_RUN_URL}"
+            message+=$'\n'"Green CI head: ${TRIGGERING_SHA}"
+          fi
+          commit="$(git commit-tree \
+            "$(git rev-parse 'refs/remotes/origin/staging^{tree}')" \
+            -p "${main_parent}" \
+            -m "${message}")"
+          # Fast-forward only: this fails (instead of rewriting history) if
+          # main moved since the fetch. Force-pushing main is never allowed.
+          git push origin "${commit}:refs/heads/main"
+          {
+            echo "Promoted staging (\`${staging_sha}\`) onto main as single commit \`${commit}\`."
+            echo "main: \`${main_parent}\` -> \`${commit}\`"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
