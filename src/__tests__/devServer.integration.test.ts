@@ -1,11 +1,12 @@
 import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { spawn, type ChildProcessByStdio } from "node:child_process";
 import type { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 
 /**
- * Integration test for the `npm run dev` entrypoint (TK-32/TK-33).
+ * Integration test for the `npm run dev` entrypoint (TK-32/TK-33/TK-34).
  *
  * The original RED version spawned the hardcoded pre-fix command
  * `node src/index.ts`: Node's native type stripping does NOT remap `.js`
@@ -16,6 +17,15 @@ import { describe, expect, it } from "vitest";
  * so the test now spawns whatever command package.json declares as `dev`.
  * Assertions are unchanged: the GraphQL endpoint must answer an
  * introspection query.
+ *
+ * TK-34 hardening: `tsx` is a wrapper that exec-spawns the real Node
+ * server as a grandchild, so killing only the spawned pid leaks a server
+ * holding port 4000 across runs, and that stale server can turn this test
+ * green even when the dev command itself crashes (EADDRINUSE). The test now
+ * (1) fails fast if port 4000 is already occupied before spawning, (2) runs
+ * the child as its own process group and SIGKILLs the whole group, and
+ * (3) asserts the child is still alive when the endpoint answers, so the
+ * responder is provably our server.
  */
 
 const REPO_ROOT = path.join(import.meta.dirname, "..", "..");
@@ -43,7 +53,8 @@ function devCommand(): DevCommand {
 	}
 	return { bin, args, label: devScript.trim() };
 }
-const GRAPHQL_ENDPOINT = "http://127.0.0.1:4000/";
+const DEV_PORT = 4000;
+const GRAPHQL_ENDPOINT = `http://127.0.0.1:${DEV_PORT}/`;
 const READY_TIMEOUT_MS = 20_000;
 const POLL_INTERVAL_MS = 250;
 
@@ -58,6 +69,43 @@ const sleep = (ms: number): Promise<void> =>
 	new Promise((resolve) => {
 		setTimeout(resolve, ms);
 	});
+
+/** True when something already accepts TCP connections on the dev port. */
+function portInUse(): Promise<boolean> {
+	return new Promise((resolve) => {
+		const socket = net.connect({ host: "127.0.0.1", port: DEV_PORT });
+		const settle = (result: boolean): void => {
+			socket.destroy();
+			resolve(result);
+		};
+		socket.once("connect", () => {
+			settle(true);
+		});
+		socket.once("timeout", () => {
+			settle(false);
+		});
+		socket.once("error", () => {
+			settle(false);
+		});
+		socket.setTimeout(500);
+	});
+}
+
+/**
+ * SIGKILL the child's whole process group: tsx is a wrapper whose exec'd
+ * Node grandchild owns the HTTP listener, and killing only the wrapper
+ * leaks that server across test runs.
+ */
+function killProcessTree(child: ChildProcessByStdio<null, Readable, Readable>): void {
+	if (child.pid === undefined || child.exitCode !== null) {
+		return;
+	}
+	try {
+		process.kill(-child.pid, "SIGKILL");
+	} catch {
+		child.kill("SIGKILL");
+	}
+}
 
 /** POST a trivial introspection query; true only when the Apollo endpoint answers. */
 async function endpointAnswers(): Promise<boolean> {
@@ -128,9 +176,17 @@ describe("dev entrypoint (package.json `dev` script)", () => {
 		"starts the GraphQL server so the dev endpoint becomes reachable",
 		async () => {
 			const cmd = devCommand();
+			if (await portInUse()) {
+				expect.fail(
+					`Port ${DEV_PORT} is already in use before spawning \`${cmd.label}\`. ` +
+						"A stale server (e.g. leaked by an earlier run) would answer the query and turn this " +
+						"test green without the dev command ever working. Kill it before rerunning.",
+				);
+			}
 			const child = spawn(cmd.bin, cmd.args, {
 				cwd: REPO_ROOT,
 				stdio: ["ignore", "pipe", "pipe"],
+				detached: true,
 			});
 
 			try {
@@ -138,17 +194,21 @@ describe("dev entrypoint (package.json `dev` script)", () => {
 
 				if (outcome.kind === "exited") {
 					expect.fail(
-						`dev script \`${cmd.label}\` exited (code: ${outcome.exit.code}, signal: ${outcome.exit.signal}) before the GraphQL endpoint on port 4000 was reachable.\n` +
+						`dev script \`${cmd.label}\` exited (code: ${outcome.exit.code}, signal: ${outcome.exit.signal}) before the GraphQL endpoint on port ${DEV_PORT} was reachable.\n` +
 							`error: ${outcome.exit.error?.message ?? "none"}\n` +
 							`--- stdout ---\n${outcome.stdout}\n--- stderr ---\n${outcome.stderr}`,
 					);
 				}
 				if (outcome.kind === "timeout") {
 					expect.fail(
-						`The GraphQL endpoint on port 4000 never answered within ${READY_TIMEOUT_MS} ms.\n` +
+						`The GraphQL endpoint on port ${DEV_PORT} never answered within ${READY_TIMEOUT_MS} ms.\n` +
 							`--- stdout ---\n${outcome.stdout}\n--- stderr ---\n${outcome.stderr}`,
 					);
 				}
+
+				// The port was free before spawn, so whoever answered must be our
+				// child: it must still be alive at this point.
+				expect(child.exitCode).toBeNull();
 
 				const response = await fetch(GRAPHQL_ENDPOINT, {
 					method: "POST",
@@ -162,9 +222,7 @@ describe("dev entrypoint (package.json `dev` script)", () => {
 				// so the server's answer is "Query" (spec: GraphQL 6.1 introspection).
 				expect(typenameOf(body)).toBe("Query");
 			} finally {
-				if (child.exitCode === null) {
-					child.kill("SIGKILL");
-				}
+				killProcessTree(child);
 			}
 		},
 		READY_TIMEOUT_MS + 10_000,
