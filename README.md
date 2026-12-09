@@ -81,6 +81,20 @@ Running it with cucumber-js is an open decision (TK-18 audit item M5) and will b
 added to CI only once that decision is made; until then keep the feature file and
 the nav integration tests in sync manually.
 
+## CI/CD
+
+GitHub Actions (`.github/workflows/`) enforces the flow described in [docs/WORKFLOW.md](docs/WORKFLOW.md):
+
+- `ci.yml` — lint, format check, type-check, unit tests (Node 22.x and 24.x matrix) and build on
+  every push and pull request targeting `main` or `staging`. A red pipeline blocks merges and
+  promotion.
+- `promote-staging-to-main.yml` — once `CI` is green on `staging`, promotes the exact content of
+  `staging` onto `main` as a single clean `chore(release):` commit. Idempotent by content
+  comparison (`git diff main staging` empty means nothing to do); never force-pushes.
+- `cleanup-merged-branches.yml` — after a successful promotion, deletes work branches whose pull
+  request into `staging` or `main` was merged. Branches with open PRs or without a merged PR are
+  never touched.
+
 ## Installation
 
 ```bash
