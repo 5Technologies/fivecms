@@ -72,14 +72,35 @@ It can be implemented in a lot of languages, and it's easy to learn.
 
 ### Behavioral specifications (Gherkin)
 
-`features/nav.feature` is a Gherkin specification of the `nav` GraphQL query:
-it documents the expected navigation behaviour in plain language and was the
-source of the `nav` integration tests (`src/graphql/__tests__/nav.integration.test.ts`).
+`features/` holds the site's living behavioral documentation: one `.feature`
+file per business capability, written in Gherkin (English), following the
+style of `features/nav.feature` (feature description, `Rule:` groups, declarative
+steps, sanitized error contracts).
 
-Status: the feature file is documentation only — CI does not execute it.
-Running it with cucumber-js is an open decision (TK-18 audit item M5) and will be
-added to CI only once that decision is made; until then keep the feature file and
-the nav integration tests in sync manually.
+| File                                         | Capability                                              |
+| -------------------------------------------- | ------------------------------------------------------- |
+| `features/nav.feature`                       | `nav` query (source of the nav integration tests)       |
+| `features/content-page.feature`              | `content(path:)` — fetching a single page               |
+| `features/content-pages.feature`             | `contents` — listing every page                         |
+| `features/content-raw-markdown.feature`      | `Content.rawMarkdown`                                   |
+| `features/content-frontmatter.feature`       | `Content.frontmatter` (JSON scalar contract)            |
+| `features/content-sections.feature`          | `Content.sections` (component markers)                  |
+| `features/content-nested-components.feature` | `Component.children(depth:)`                            |
+| `features/content-elements.feature`          | `union Element` (typed heading/paragraph)               |
+| `features/page-seo.feature`                  | structured `Page` + SEO — target, not yet implemented   |
+| `features/content-translations.feature`      | locale `.po` fetch/update — target, not yet implemented |
+
+Naming: kebab-case, domain prefix mirroring the API field the capability serves
+(`content-*`, `page-*`). Tags: one domain tag per file (`@content`, `@page`,
+`@nav`), `@smoke` on each nominal scenario, `@target` on specifications of
+behavior that is not implemented yet (their files also carry an explicit
+"NOT YET IMPLEMENTED" header comment).
+
+Status: feature files are documentation only — CI does not execute them and no
+step definitions exist. Behavior is covered by the unit/integration suites
+(CEO decision, TK-38: no E2E run of these specs). Running them with cucumber-js
+remains an open decision (TK-18 audit item M5); until then keep the feature
+files and the tests in sync manually.
 
 ## CI/CD
 
