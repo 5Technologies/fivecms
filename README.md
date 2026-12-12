@@ -152,6 +152,29 @@ It will build and launch the graphql server on port 4000.
 
 Then you can access the graphql playground at http://localhost:4000/graphql
 
+### Environment variables
+
+The app is configured through environment variables. The quickest start is a
+local `.env` file: copy the documented sample and edit it.
+
+```bash
+cp .env.example .env
+```
+
+| Variable                | Required | Meaning                                                                                                                                                                                |
+| ----------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FIVECMS_LOCALES`       | no       | Comma-separated locale codes served by the site (e.g. `en,fr,cs`). The first declared locale is the default. Unset: no locale is configured and content queries serve the source text. |
+| `FIVECMS_EDITING_TOKEN` | no       | Secret exposing the `updateTranslation` mutation. Unset or empty: the mutation is not in the schema at all. Set: requests must present it in the `x-editing-token` header.             |
+
+Reading precedence for a content query: explicit `locale` argument, then the
+request's `Accept-Language` header matched against the configured locales,
+then the default (first) locale.
+
+`.env` is git-ignored — keep it that way. Both variables are captured once at
+startup, when the GraphQL schema is built, so a change only applies after a
+restart. Values already exported in the real environment take precedence over
+the file (CI and deployments keep the last word).
+
 ### Example of queries
 
 Gather all content from all page.md:
@@ -215,3 +238,41 @@ fragment ComponentFields on Component {
 	}
 }
 ```
+
+Gather a page with its translations applied for a configured locale (here the
+app runs with `FIVECMS_LOCALES=en,fr,cs`, so `en`, `fr` and `cs` are the
+`SiteLocale` enum values built at startup):
+
+```graphql
+query PageInFrench($path: String!) {
+	content(path: $path, locale: fr) {
+		sections {
+			...ComponentFields
+			children(depth: 3) {
+				...ComponentFields
+			}
+		}
+	}
+}
+
+fragment ComponentFields on Component {
+	ComponentName
+	rawSection
+	elements {
+		... on FiveHeadingElement {
+			heading {
+				level
+				text
+			}
+		}
+		... on FiveParagraphElement {
+			paragraph
+		}
+	}
+}
+```
+
+Without an explicit `locale`, the reader's `Accept-Language` header picks the
+translation when it matches a configured locale; otherwise the default (first)
+locale serves. A locale outside `FIVECMS_LOCALES` is rejected by the schema
+itself, with a sanitized error naming the rejected value.
