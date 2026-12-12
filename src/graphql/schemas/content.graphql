@@ -33,7 +33,10 @@ extend type Component {
 
 scalar JSON
 
+# `SiteLocale` is generated at startup from FIVECMS_LOCALES (see
+# src/graphql/siteLocale.ts); an explicit locale outside the configured set
+# fails variable coercion with a sanitized error naming the rejected value.
 type Query {
-	content(path: String!): Content!
+	content(path: String!, locale: SiteLocale): Content!
 	contents: [Content!]
 }

@@ -44,6 +44,12 @@ The page.md file is a markdown file with a front matter support.
 It contains all translations in a po file.
 It is a mirror of the content folder structure.
 
+The configured locales come from the `FIVECMS_LOCALES` environment variable,
+a comma-separated list (e.g. `en,fr,cs`); the first declared locale is the
+default. The GraphQL `content` query takes an optional `locale: SiteLocale`
+(the set is built from `FIVECMS_LOCALES` at startup) and serves the structured
+view with the recorded translations applied.
+
 ```
 locales
 ├── about
@@ -77,18 +83,18 @@ file per business capability, written in Gherkin (English), following the
 style of `features/nav.feature` (feature description, `Rule:` groups, declarative
 steps, sanitized error contracts).
 
-| File                                         | Capability                                              |
-| -------------------------------------------- | ------------------------------------------------------- |
-| `features/nav.feature`                       | `nav` query (source of the nav integration tests)       |
-| `features/content-page.feature`              | `content(path:)` — fetching a single page               |
-| `features/content-pages.feature`             | `contents` — listing every page                         |
-| `features/content-raw-markdown.feature`      | `Content.rawMarkdown`                                   |
-| `features/content-frontmatter.feature`       | `Content.frontmatter` (JSON scalar contract)            |
-| `features/content-sections.feature`          | `Content.sections` (component markers)                  |
-| `features/content-nested-components.feature` | `Component.children(depth:)`                            |
-| `features/content-elements.feature`          | `union Element` (typed heading/paragraph)               |
-| `features/page-seo.feature`                  | structured `Page` + SEO — target, not yet implemented   |
-| `features/content-translations.feature`      | locale `.po` fetch/update — target, not yet implemented |
+| File                                         | Capability                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------- |
+| `features/nav.feature`                       | `nav` query (source of the nav integration tests)                   |
+| `features/content-page.feature`              | `content(path:)` — fetching a single page                           |
+| `features/content-pages.feature`             | `contents` — listing every page                                     |
+| `features/content-raw-markdown.feature`      | `Content.rawMarkdown`                                               |
+| `features/content-frontmatter.feature`       | `Content.frontmatter` (JSON scalar contract)                        |
+| `features/content-sections.feature`          | `Content.sections` (component markers)                              |
+| `features/content-nested-components.feature` | `Component.children(depth:)`                                        |
+| `features/content-elements.feature`          | `union Element` (typed heading/paragraph)                           |
+| `features/page-seo.feature`                  | structured `Page` + SEO — target, not yet implemented               |
+| `features/content-translations.feature`      | locale `.po` reads (slice 1) — `updateTranslation` target (slice 2) |
 
 Naming: kebab-case, domain prefix mirroring the API field the capability serves
 (`content-*`, `page-*`). Tags: one domain tag per file (`@content`, `@page`,
