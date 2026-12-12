@@ -10,7 +10,8 @@
  *
  * Contract (from the feature and the TK-52/TK-53 arbitrations):
  * - only the structured view is translated: sections (rawSection + elements,
- *   headings and paragraphs); `rawMarkdown` stays the verbatim disk bytes;
+ *   headings, paragraphs and list items, each item on its own msgid);
+ *   `rawMarkdown` stays the verbatim disk bytes;
  * - an empty msgstr or a msgid absent from the file falls back to the source
  *   text: never an empty string, never an error, a missing file included;
  * - the catalog is memoized per locale file and revalidated against the file
@@ -21,7 +22,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { getContentsClass, type Content } from "./getContents.js";
 import { localeFilePath } from "./maintainLocaleFiles.js";
-import type { FiveElement, FiveMarkdown, FiveMarkdowns, FiveSection } from "./parseMarkdown.js";
+import type {
+	FiveElement,
+	FiveListItem,
+	FiveMarkdown,
+	FiveMarkdowns,
+	FiveSection,
+} from "./parseMarkdown.js";
 import { PoFile } from "./poFile.js";
 
 /** msgid -> non-empty msgstr for one page x locale. */
@@ -122,8 +129,29 @@ function translateElement(element: FiveElement, catalog: TranslationCatalog): Fi
 		const text = catalog.get(element.heading.text);
 		return text === undefined ? element : { heading: { ...element.heading, text } };
 	}
+	if ("listItem" in element) {
+		return { listItem: translateListItem(element.listItem, catalog) };
+	}
 	const text = catalog.get(element.paragraph);
 	return text === undefined ? element : { paragraph: text };
+}
+
+/**
+ * Translates one list item through its own msgid and recurses into its
+ * sublist items: translation granularity stays flat, one msgid per item,
+ * exactly as the maintenance pass records them (slice 2A).
+ */
+function translateListItem(item: FiveListItem, catalog: TranslationCatalog): FiveListItem {
+	const translated: FiveListItem = {
+		...item,
+		text: catalog.get(item.text) ?? item.text,
+	};
+	if (item.nestedItems !== undefined) {
+		translated.nestedItems = item.nestedItems.map((nested) => ({
+			listItem: translateListItem(nested.listItem, catalog),
+		}));
+	}
+	return translated;
 }
 
 /**

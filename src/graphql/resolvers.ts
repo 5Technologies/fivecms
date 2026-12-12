@@ -71,6 +71,7 @@ export const resolvers = {
 		__resolveType(obj: FiveElement): string | null {
 			if ("heading" in obj) return "FiveHeadingElement";
 			if ("paragraph" in obj) return "FiveParagraphElement";
+			if ("listItem" in obj) return "FiveListItemElement";
 			return null;
 		},
 	},

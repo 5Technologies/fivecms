@@ -38,6 +38,7 @@ import { unified } from "unified";
 import { List, RootContent } from "mdast";
 import { PoEntry, PoFile } from "./poFile.js";
 import { LocaleMaintenanceError, LocaleMaintenanceErrorCode } from "./localeMaintenanceError.js";
+import { nodeText } from "./mdastText.js";
 
 export type LocaleMaintenanceInput = {
 	/** Root of the content tree: directories containing `page.md` files. */
@@ -218,13 +219,6 @@ function isComponentMarker(block: RootContent): boolean {
 	if (block.type !== "paragraph") return false;
 	const first = block.children[0];
 	return first.type === "text" && (first.value.startsWith(`--"`) || first.value.startsWith(`"--`));
-}
-
-/** Concatenates the text of a Markdown AST node, in document order. */
-function nodeText(node: RootContent): string {
-	if ("value" in node) return node.value;
-	if ("children" in node) return node.children.map((child) => nodeText(child)).join("");
-	return "";
 }
 
 /**

@@ -1,14 +1,15 @@
 @content @target
 Feature: Serving content translations by locale (target behavior - not yet implemented)
-  # NOT YET IMPLEMENTED (slice 1: translated reads). Locale data exists under
-  # src/data/locales/*.po (English-first, empty msgstr), but no resolver applies
-  # it to a query today. These scenarios are the specification to build against,
-  # not a description of current behavior. Do not treat them as live.
+  # NOT YET IMPLEMENTED. These scenarios are the specification to build
+  # against, not a description of current behavior. Do not treat them as live.
   #
-  # Slice 1 covers translated READS through the content query only. Editing a
-  # translation through GraphQL (the updateTranslation mutation) is slice 2,
-  # out of scope here, and will be specified in its own feature file when
-  # scheduled (CEO and COL, TK-52).
+  # This file specifies translated READS through the content query: slice 1
+  # (translated reads for headings and paragraphs) is specced and built here;
+  # slice 2A (lists in the structured view, item by item) fills the later-slice
+  # rule below (CEO, 2026-12-11: "lists in a second slice"). Editing a
+  # translation through GraphQL (the updateTranslation mutation) stays out of
+  # scope: slice 2B, to be specified in its own feature file when scheduled
+  # (CEO and COL, TK-52).
   #
   # Resolved conventions (validated by COL and the CEO, TK-52):
   # - The content query takes an optional locale: content(path: String!,
@@ -32,8 +33,14 @@ Feature: Serving content translations by locale (target behavior - not yet imple
   # - Translation applies to the structured view only: each section's raw
   #   section and its elements (features/content-sections.feature,
   #   features/content-elements.feature).
-  # - Lists in elements are deferred to a second slice (CEO, 2026-12-11):
-  #   slice 1 covers headings and paragraphs only.
+  # - Slice 2A (CEO, 2026-12-11 "lists in a second slice"; COL decisions):
+  #   list items are elements of the structured view, translated item by
+  #   item through the same msgid keys the maintenance pass already records
+  #   (features/locale-files-maintenance.feature: one msgid per list item).
+  #   Nested lists stay structurally nested in the read; translation
+  #   granularity stays flat, item by item. Editing a translation through
+  #   GraphQL (the updateTranslation mutation) remains out of scope: slice
+  #   2B, to be specified in its own feature file when scheduled.
 
   Content is authored in English and translated per locale in the .po locale
   file of each page (features/locale-files-maintenance.feature). A reader can
@@ -124,11 +131,152 @@ Feature: Serving content translations by locale (target behavior - not yet imple
       When the elements of the "Hero" section of the "about" page are queried in the locale "fr"
       Then the element of the source paragraph "We are a team dedicated to building flexible content management solutions." comes back reading "Nous formons une équipe dédiée à des solutions de gestion de contenu flexibles."
 
-  Rule: Lists in elements are a later slice
+  Rule: List items are elements of the structured view
 
-    # Deferred to a second slice (CEO, 2026-12-11): exposing list elements in
-    # the translated structured view is out of slice 1's scope, which covers
-    # headings and paragraphs only. No acceptance scenario here on purpose.
+    # Slice 2A (CEO, 2026-12-11: "lists in a second slice"; COL decisions).
+    # Every list item — ordered or unordered — is a recognizable element, in
+    # the order the author wrote it, with its list kind preserved. Pages with
+    # lists are declared as fixtures, like in features/content-elements.feature.
+
+    @smoke
+    Scenario: The items of an unordered list come back as elements, in order
+      Given a page "facts" declared as:
+        """
+        --"Facts
+
+        - Fast
+        - Reliable
+        - Flexible
+
+        "--
+        """
+      When the elements of the "Facts" section of the page "facts" are queried
+      Then the elements are, in order:
+        | type       | content   |
+        | list item  | Fast      |
+        | list item  | Reliable  |
+        | list item  | Flexible  |
+      And the three items come back as part of an unordered list
+
+    Scenario: The items of an ordered list keep their positions
+      Given a page "steps" declared as:
+        """
+        --"Steps
+
+        1. Install
+        2. Configure
+        3. Run
+
+        "--
+        """
+      When the elements of the "Steps" section of the page "steps" are queried
+      Then the first list item reads "Install"
+      And the second list item reads "Configure"
+      And the third list item reads "Run"
+      And the items come back as part of an ordered list
+
+    Scenario: A nested list stays under the item that contains it
+      Given a page "faq" declared as:
+        """
+        --"Faq
+
+        - Fast
+          - Startup
+          - Rendering
+
+        "--
+        """
+      When the elements of the "Faq" section of the page "faq" are queried
+      Then the list item "Fast" comes back carrying a nested list whose items, in order, read "Startup" then "Rendering"
+      And no nested item is served as a top-level item of the "Faq" section
+
+  Rule: A list item is translated through its own msgid
+
+    # The maintenance pass already records one msgid per list item, in reading
+    # order (features/locale-files-maintenance.feature): the translated read
+    # uses those same keys, so extraction and serving never drift. Granularity
+    # stays flat, item by item, even for nested lists.
+
+    Scenario: A list item with a recorded translation serves its translated text
+      Given a page "facts" declared as:
+        """
+        --"Facts
+
+        - Fast
+        - Reliable
+
+        "--
+        """
+      And the locale file of the "facts" page for the locale "fr" records the translation "Rapide" for "Fast"
+      And the locale file of the "facts" page for the locale "fr" records the translation "Fiable" for "Reliable"
+      When the elements of the "Facts" section of the page "facts" are queried in the locale "fr"
+      Then the element of the source list item "Fast" comes back reading "Rapide"
+      And the element of the source list item "Reliable" comes back reading "Fiable"
+
+    Scenario: A list item whose translation is empty serves the source text of the item
+      Given a page "facts" declared as:
+        """
+        --"Facts
+
+        - Fast
+        - Reliable
+
+        "--
+        """
+      And the locale file of the "facts" page for the locale "fr" records the msgid "Fast" with an empty msgstr
+      When the elements of the "Facts" section of the page "facts" are queried in the locale "fr"
+      Then the element of the source list item "Fast" comes back reading "Fast"
+      And the query succeeds without an error
+
+    Scenario: A list item absent from the locale file serves the source text of the item
+      Given a page "facts" declared as:
+        """
+        --"Facts
+
+        - Fast
+        - Reliable
+
+        "--
+        """
+      And the locale file of the "facts" page for the locale "fr" records the translation "Fiable" for "Reliable"
+      And no locale file of the "facts" page records "Fast"
+      When the elements of the "Facts" section of the page "facts" are queried in the locale "fr"
+      Then the element of the source list item "Fast" comes back reading "Fast"
+      And the element of the source list item "Reliable" comes back reading "Fiable"
+      And the query succeeds without an error
+
+    Scenario: A nested list records its sub-items as separate msgids, not the list itself
+      Given a page "faq" declared as:
+        """
+        --"Faq
+
+        - Fast
+          - Startup
+          - Rendering
+
+        "--
+        """
+      And the locale files of the "faq" page were created by the maintenance pass
+      When the locale file of the "faq" page for the locale "fr" is inspected
+      Then it records one msgid each for "Fast", "Startup" and "Rendering"
+      And no msgid records the nested list as a whole
+
+  Rule: A page holding a list keeps its verbatim source untouched
+
+    Scenario: rawMarkdown keeps the list bytes untouched whatever the locale
+      Given a page "faq" declared as:
+        """
+        --"Faq
+
+        - Fast
+          - Startup
+          - Rendering
+
+        "--
+        """
+      And the locale file of the "faq" page for the locale "fr" records the translation "Rapide" for "Fast"
+      When the raw markdown of the page "faq" is queried in the locale "fr"
+      Then the source is served exactly as it is on disk, list markers included, the translation "Rapide" not substituted
 
   Rule: A missing translation falls back to the source text
 
