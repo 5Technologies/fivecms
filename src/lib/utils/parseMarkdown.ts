@@ -1,7 +1,8 @@
 import remarkParse from "remark-parse";
 import { unified } from "unified";
-import { Root, RootContent } from "mdast";
+import { List, ListItem, Root, RootContent } from "mdast";
 import remarkStringify from "remark-stringify";
+import { nodeText } from "./mdastText.js";
 
 export type FiveMarkdowns = FiveMarkdown[];
 
@@ -20,12 +21,49 @@ export type FiveElement =
 	  }
 	| {
 			paragraph: string;
-	  };
+	  }
+	| FiveListItemElement;
+
+/** The `Element` union carrier for a list item (GraphQL `FiveListItemElement`). */
+export type FiveListItemElement = {
+	listItem: FiveListItem;
+};
 
 export type FiveHeading = {
 	level: 1 | 2 | 3 | 4 | 5 | 6;
 	text: string;
 };
+
+/** The kind of the list an item belongs to (GraphQL `ListItemKind` enum). */
+export type FiveListItemKind = "UNORDERED" | "ORDERED";
+
+/**
+ * One list item of the structured view (features/content-translations.feature,
+ * slice 2A): the kind of its own list, its 1-based position within that list,
+ * its text, and the items of any sublist it contains through `nestedItems`.
+ * The text is derived with the same `nodeText` extraction as the locale
+ * maintenance pass, so it matches the recorded msgids exactly.
+ */
+export type FiveListItem = {
+	listKind: FiveListItemKind;
+	position: number;
+	text: string;
+	nestedItems?: FiveListItemElement[];
+};
+
+/**
+ * The text a list item presents: the text of its non-list children. For the
+ * single-paragraph items of the CMS format this is byte-identical to the
+ * msgid the locale maintenance pass records for that item, so the translated
+ * read finds it on the first lookup.
+ */
+function listItemText(item: ListItem): string {
+	return item.children
+		.filter((child) => child.type !== "list")
+		.map((child) => nodeText(child))
+		.join("")
+		.trim();
+}
 
 export class ParseMarkdown {
 	/**
@@ -131,6 +169,49 @@ export class ParseMarkdown {
 	}
 
 	/**
+	 * Turns a mdast `list` node into section-level elements: one per top-level
+	 * item, in author order. Items of a nested list stay attached to the item
+	 * that contains them and never surface as top-level elements.
+	 *
+	 * @param list - The mdast list node to expose.
+	 * @returns {FiveElement[]} One `{ listItem }` element per top-level item.
+	 */
+	static listItemElements(list: List): FiveElement[] {
+		return list.children.map((item, index) => ({
+			listItem: this.toListItem(list, item, index + 1),
+		}));
+	}
+
+	/**
+	 * Builds the structured view of one mdast `listItem`: its list kind, its
+	 * 1-based position within its own list, its text and, recursively, the
+	 * items of the sublists it contains through `nestedItems`.
+	 *
+	 * @param list - The list node holding the item (source of the list kind).
+	 * @param item - The mdast list item to transform.
+	 * @param position - The 1-based position of the item within `list`.
+	 * @returns {FiveListItem} The structured list item.
+	 */
+	static toListItem(list: List, item: ListItem, position: number): FiveListItem {
+		const listItem: FiveListItem = {
+			listKind: list.ordered ? "ORDERED" : "UNORDERED",
+			position,
+			text: listItemText(item),
+		};
+
+		const subLists = item.children.filter((child): child is List => child.type === "list");
+		if (subLists.length > 0) {
+			listItem.nestedItems = subLists.flatMap((subList) =>
+				subList.children.map((subItem, index): FiveListItemElement => ({
+					listItem: this.toListItem(subList, subItem, index + 1),
+				})),
+			);
+		}
+
+		return listItem;
+	}
+
+	/**
 	 * Transforms a portion of MDAST (Markdown Abstract Syntax Tree) into a `FiveMarkdown` object.
 	 *
 	 * This method processes nodes to extract content, identifies component boundaries
@@ -166,6 +247,11 @@ export class ParseMarkdown {
 
 				endIndex = i;
 				break;
+			}
+
+			if (node.type === "list") {
+				elements.push(...this.listItemElements(node));
+				continue;
 			}
 
 			if (node.type === "heading" && !!node.children[0]) {
@@ -224,4 +310,6 @@ export const getSections = ParseMarkdown.getSections.bind(ParseMarkdown);
 export const getSection = ParseMarkdown.getSection.bind(ParseMarkdown);
 export const findStartIndex = ParseMarkdown.findStartIndex.bind(ParseMarkdown);
 export const findEndIndex = ParseMarkdown.findEndIndex.bind(ParseMarkdown);
+export const listItemElements = ParseMarkdown.listItemElements.bind(ParseMarkdown);
+export const toListItem = ParseMarkdown.toListItem.bind(ParseMarkdown);
 export const transformSection = ParseMarkdown.transformSection.bind(ParseMarkdown);

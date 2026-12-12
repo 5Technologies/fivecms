@@ -12,7 +12,7 @@ type Component {
 	children: [Component]
 }
 
-union Element = FiveHeadingElement | FiveParagraphElement
+union Element = FiveHeadingElement | FiveParagraphElement | FiveListItemElement
 
 type FiveHeadingElement {
 	heading: HeadingElement
@@ -25,6 +25,22 @@ type HeadingElement {
 
 type FiveParagraphElement {
 	paragraph: String!
+}
+
+type FiveListItemElement {
+	listItem: ListItemElement!
+}
+
+type ListItemElement {
+	listKind: ListItemKind!
+	position: Int!
+	text: String!
+	nestedItems: [FiveListItemElement!]
+}
+
+enum ListItemKind {
+	UNORDERED
+	ORDERED
 }
 
 extend type Component {
