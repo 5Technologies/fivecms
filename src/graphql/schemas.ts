@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { buildSiteLocaleEnumSDL } from "./siteLocale.js";
 
 /**
  * Gather into one string all graphql schemas from a specified directory
@@ -18,4 +19,13 @@ export function loadSchemaFiles(dir: string): string {
 		.join("\n");
 }
 
-export const typeDefs = loadSchemaFiles(path.join(import.meta.dirname, "schemas"));
+/**
+ * The assembled type definitions: the static schema files plus the `SiteLocale`
+ * enum generated from FIVECMS_LOCALES when this module is imported (the startup
+ * seam pinned by TK-53). An app configured with no locale gets a placeholder
+ * enum value so the schema stays valid and queries never die on it.
+ */
+export const typeDefs = [
+	loadSchemaFiles(path.join(import.meta.dirname, "schemas")),
+	buildSiteLocaleEnumSDL(),
+].join("\n");

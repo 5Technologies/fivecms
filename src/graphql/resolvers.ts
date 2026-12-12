@@ -1,10 +1,12 @@
 import { GraphQLError } from "graphql";
 import { getContents, getContent, type Content } from "../lib/utils/getContents.js";
+import { applyTranslations, loadCatalog, pageKeyOf } from "../lib/utils/contentTranslations.js";
 import { ContentAccessError, ContentAccessErrorCode } from "../lib/utils/contentAccessError.js";
 import { getNavigation, type NavItem } from "../lib/utils/getNavigation.js";
 import { NavigationError, NavigationErrorCode } from "../lib/utils/navigationError.js";
 import type { FiveElement, FiveMarkdown } from "../lib/utils/parseMarkdown.js";
 import { jsonScalar } from "./scalars/jsonScalar.js";
+import { acceptLanguageOf, resolveLocale, UnsupportedLocaleError } from "./localeResolution.js";
 
 /** A component payload carrying the remaining resolver depth for nested children. */
 type ResolvableComponent = FiveMarkdown & { _resolverDepth?: number };
@@ -32,6 +34,10 @@ function toGraphQLError(error: unknown): GraphQLError {
 		return new GraphQLError(error.message, {
 			extensions: { code: GRAPHQL_ERROR_CODE[error.code] },
 		});
+	}
+
+	if (error instanceof UnsupportedLocaleError) {
+		return new GraphQLError(error.message, { extensions: { code: "BAD_USER_INPUT" } });
 	}
 
 	if (error instanceof NavigationError) {
@@ -82,9 +88,23 @@ export const resolvers = {
 		contents(_: unknown): Content[] {
 			return getContents();
 		},
-		content(_: unknown, { path }: { path: string }): Content {
+		/**
+		 * The localized content read (features/content-translations.feature,
+		 * slice 1): the locale is resolved from the explicit argument, the
+		 * request's Accept-Language header, or the default locale; only the
+		 * structured view gets the recorded translations applied, and the
+		 * verbatim rawMarkdown is served untouched whatever the locale.
+		 */
+		content(
+			_: unknown,
+			{ path, locale: localeArg }: { path: string; locale?: string },
+			context?: unknown,
+		): Content {
 			try {
-				return getContent(path);
+				const locale = resolveLocale(localeArg, acceptLanguageOf(context));
+				const content = getContent(path);
+				if (locale === null) return content;
+				return applyTranslations(content, loadCatalog(pageKeyOf(content.path), locale));
 			} catch (error) {
 				throw toGraphQLError(error);
 			}

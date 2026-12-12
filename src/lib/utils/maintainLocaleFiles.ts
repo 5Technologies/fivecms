@@ -317,8 +317,12 @@ function removeLocaleFile(absoluteFile: string): void {
 	fs.rmSync(absoluteFile, { force: true });
 }
 
-/** The path of the `locale` file of the page keyed by `pageKey` ("" -> root). */
-function localeFilePath(localesRoot: string, pageKey: string, locale: string): string {
+/**
+ * The path of the `locale` file of the page keyed by `pageKey` ("" -> root).
+ * Exported for reuse: the translated read serves exactly the files this
+ * maintenance pass maintains (features/content-translations.feature).
+ */
+export function localeFilePath(localesRoot: string, pageKey: string, locale: string): string {
 	return pageKey === HOME_PAGE_KEY
 		? path.join(localesRoot, `${locale}.po`)
 		: path.join(localesRoot, pageKey, `${locale}.po`);
