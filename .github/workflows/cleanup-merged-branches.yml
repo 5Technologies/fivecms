@@ -1,15 +1,21 @@
-name: Clean up merged branches
+name: Clean up delivered branches
 
-# Deletes short-lived work branches whose pull request into `staging` or `main`
-# was merged, after a successful `Promote staging to main` run. Complement to
-# the repository "automatically delete head branches" setting: it also sweeps
-# branches merged before that setting existed.
+# Deletes short-lived work branches once their content has landed on `staging`
+# or `main`, after a successful `Promote staging to main` run.
+#
+# The default delivery path is a squash-push onto `staging` (docs/WORKFLOW.md,
+# rule 1): the branch commit is never an ancestor of `staging`, so merged-PR or
+# ancestry checks alone would keep delivered branches forever. A branch is
+# therefore eligible when EITHER:
+# - its pull request into `staging` or `main` was merged (legacy path), or
+# - its tip content is identical to the tip of `staging` or of `main`
+#   (`git diff` empty — content comparison, never commit ancestry).
 #
 # Safety rules:
 # - `main` and `staging` are never deleted.
 # - A branch with an open pull request is never deleted.
-# - A branch without a merged pull request into `main`/`staging` is never
-#   deleted (it may still hold unmerged work); it is listed in the summary.
+# - A branch whose content is not carried by `staging` or `main` is never
+#   deleted (it may still hold undelivered work); it is listed in the summary.
 
 on:
   workflow_run:
@@ -27,11 +33,11 @@ concurrency:
 
 jobs:
   cleanup:
-    name: Delete merged work branches
+    name: Delete delivered work branches
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
-      - name: Plan deletions
+      - name: Classify branches
         id: plan
         uses: actions/github-script@v7
         with:
@@ -42,7 +48,8 @@ jobs:
               repo: context.repo.repo,
               per_page: 100,
             });
-            const deletable = [];
+            const viaMergedPr = [];
+            const candidates = [];
             const skipped = [];
             for (const branch of branches) {
               const name = branch.name;
@@ -63,34 +70,79 @@ jobs:
                   pr.merged_at && (pr.base.ref === "main" || pr.base.ref === "staging"),
               );
               if (merged) {
-                deletable.push(name);
+                viaMergedPr.push(name);
               } else {
-                skipped.push(`${name}: no merged pull request into main or staging`);
+                candidates.push(name);
               }
             }
-            core.setOutput("deletable", deletable.join("\n"));
-            const lines = [
-              "### Branch cleanup",
-              `Eligible for deletion: ${deletable.length ? "`" + deletable.join("`, `") + "`" : "none"}`,
-              `Skipped: ${skipped.length ? skipped.join("; ") : "none"}`,
-            ];
-            await core.summary.addRaw(lines.join("\n")).write();
-            if (deletable.length === 0) {
-              core.info("No merged work branches to delete.");
+            core.setOutput("via_merged_pr", viaMergedPr.join("\n"));
+            core.setOutput("candidates", candidates.join("\n"));
+            core.setOutput("skipped", skipped.join("\n"));
+            if (viaMergedPr.length === 0 && candidates.length === 0) {
+              core.info("No work branches to consider.");
             }
 
       - name: Checkout main
-        if: steps.plan.outputs.deletable != ''
         uses: actions/checkout@v4
         with:
           ref: main
+          fetch-depth: 0
 
-      - name: Delete merged branches
-        if: steps.plan.outputs.deletable != ''
+      - name: Delete delivered branches (merged PR or content parity)
         env:
-          DELETABLE: ${{ steps.plan.outputs.deletable }}
+          VIA_MERGED_PR: ${{ steps.plan.outputs.via_merged_pr }}
+          CANDIDATES: ${{ steps.plan.outputs.candidates }}
+          SKIPPED: ${{ steps.plan.outputs.skipped }}
         run: |
           set -euo pipefail
+          git fetch origin "+refs/heads/*:refs/remotes/origin/*"
+          deletable=""
+          reasons=""
+          while IFS= read -r branch; do
+            [ -n "$branch" ] || continue
+            if [ "$branch" = "main" ] || [ "$branch" = "staging" ]; then
+              continue
+            fi
+            deletable+="$branch"$'\n'
+            reasons+="${branch}: merged pull request"$'\n'
+          done <<EOF || true
+          ${VIA_MERGED_PR}
+          EOF
+          verdicts="kept"
+          while IFS= read -r branch; do
+            [ -n "$branch" ] || continue
+            if [ "$branch" = "main" ] || [ "$branch" = "staging" ]; then
+              continue
+            fi
+            ref="refs/remotes/origin/${branch}"
+            if git diff --quiet refs/remotes/origin/staging "$ref"; then
+              deletable+="$branch"$'\n'
+              reasons+="${branch}: content identical to staging"$'\n'
+            elif git diff --quiet refs/remotes/origin/main "$ref"; then
+              deletable+="$branch"$'\n'
+              reasons+="${branch}: content identical to main"$'\n'
+            else
+              verdicts+="; ${branch}: content not on staging or main (kept)"
+            fi
+          done <<EOF || true
+          ${CANDIDATES}
+          EOF
+          {
+            echo "### Branch cleanup"
+            if [ -n "$deletable" ]; then
+              printf 'Deleting:\n\n```\n%s\n```\n' "$deletable"
+              printf 'Reasons:\n\n```\n%s\n```\n' "$reasons"
+            else
+              echo "Nothing delivered to delete."
+            fi
+            if [ -n "$SKIPPED" ]; then
+              printf 'Skipped:\n\n```\n%s\n```\n' "$SKIPPED"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$deletable" ]; then
+            echo "No delivered work branches to delete."
+            exit 0
+          fi
           while IFS= read -r branch; do
             [ -n "$branch" ] || continue
             if [ "$branch" = "main" ] || [ "$branch" = "staging" ]; then
@@ -104,5 +156,5 @@ jobs:
             git push origin --delete "refs/heads/$branch"
             echo "deleted: $branch"
           done <<EOF
-          $DELETABLE
+          $deletable
           EOF
