@@ -1,5 +1,16 @@
 @content @target
 Feature: Serving content translations by locale (target behavior - not yet implemented)
+  Content is authored in English and translated per locale in the .po locale
+  file of each page (features/locale-files-maintenance.feature). A reader can
+  ask for a page in any supported locale, and the structured view comes back
+  with the recorded translations applied, while the verbatim source stays
+  identical byte for byte whatever the locale.
+
+  # (The description must sit directly under the Feature line: in Gherkin a
+  # comment before the description swallows it — this file used to put the
+  # comment block first, which silently made it unparseable. Fixed in TK-78
+  # when the file gained its cucumber-js executable layer.)
+  #
   # NOT YET IMPLEMENTED. These scenarios are the specification to build
   # against, not a description of current behavior. Do not treat them as live.
   #
@@ -41,12 +52,17 @@ Feature: Serving content translations by locale (target behavior - not yet imple
   #   granularity stays flat, item by item. Editing a translation through
   #   GraphQL (the updateTranslation mutation) remains out of scope: slice
   #   2B, to be specified in its own feature file when scheduled.
-
-  Content is authored in English and translated per locale in the .po locale
-  file of each page (features/locale-files-maintenance.feature). A reader can
-  ask for a page in any supported locale, and the structured view comes back
-  with the recorded translations applied, while the verbatim source stays
-  identical byte for byte whatever the locale.
+  # - Slice 3 (frozen contract, COL arbitration after the TK-73 round table,
+  #   2026-12-13 — unanimous: A semantics, D implementation in hardened form
+  #   (a), B and C refused): the raw section and the elements of a section are
+  #   two views of ONE translated tree. Observable changes are defect
+  #   corrections only: no word-boundary false positives, no cross-section
+  #   rewrite, no msgstr→msgstr chaining, and a msgstr carrying
+  #   markdown-significant characters arrives escaped as literal text in the
+  #   raw section, never injected as markdown syntax. The five frozen
+  #   scenarios carry the @coherence tag: they form the executable layer run
+  #   by cucumber-js from features/step_definitions/ (chain v2) — they stay
+  #   red until the implementation lands, by design.
 
   Background:
     Given the app is configured with the locales "en", "fr" and "cs", "en" being the default locale
@@ -130,6 +146,96 @@ Feature: Serving content translations by locale (target behavior - not yet imple
       And the locale file of the "about" page for the locale "fr" records the translation "Nous formons une équipe dédiée à des solutions de gestion de contenu flexibles." for that string
       When the elements of the "Hero" section of the "about" page are queried in the locale "fr"
       Then the element of the source paragraph "We are a team dedicated to building flexible content management solutions." comes back reading "Nous formons une équipe dédiée à des solutions de gestion de contenu flexibles."
+
+    # Slice 3 coherence cluster (frozen scenarios, COL arbitration after the
+    # TK-73 round table): a consumer rendering the raw section of a section
+    # must never be contradicted by a consumer rendering its elements. One
+    # translation decision per string and per section, observable identically
+    # in both views.
+
+    @smoke @coherence
+    Scenario: The raw section and the elements of a section tell the same story
+      Given a page "facts" declared as:
+        """
+        --"Facts
+
+        - Fast
+        - Reliable
+
+        "--
+        """
+      And the locale file of the "facts" page for the locale "fr" records the translation "Rapide" for "Fast"
+      And the locale file of the "facts" page for the locale "fr" records the msgid "Reliable" with an empty msgstr
+      When the sections of the page "facts" are queried in the locale "fr"
+      Then the raw section of the "Facts" section carries the translation "Rapide" for "Fast"
+      And the raw section of the "Facts" section keeps "Reliable" in the source language
+      And the element of the source list item "Fast" comes back reading "Rapide"
+      And the element of the source list item "Reliable" comes back reading "Reliable"
+
+    @coherence
+    Scenario: A translation is replaced where it is content, nowhere else
+      # Guard against the word-boundary false positive: recording a
+      # translation for "Fast" must never rewrite the longer source string
+      # "Fastest thing" of the same section.
+      Given a page "facts" declared as:
+        """
+        --"Facts
+
+        - Fast
+        - Fastest thing
+
+        "--
+        """
+      And the locale file of the "facts" page for the locale "fr" records the translation "Rapide" for "Fast"
+      When the sections of the page "facts" are queried in the locale "fr"
+      Then the raw section of the "Facts" section carries the translation "Rapide" for "Fast"
+      And the raw section of the "Facts" section keeps "Fastest thing" in the source language
+      And the element of the source list item "Fast" comes back reading "Rapide"
+      And the element of the source list item "Fastest thing" comes back reading "Fastest thing"
+
+    @coherence
+    Scenario: A string recorded for one section is not rewritten in another section's raw section
+      # Guard against the page-wide-catalog contamination: a translation
+      # recorded through the "Facts" section's string must leave every other
+      # section's raw section untouched, exactly as its elements already do.
+      Given a page "facts" declared as:
+        """
+        --"Facts
+
+        - Fast
+
+        "--
+
+        --"Intro
+
+        Fast cars win.
+
+        "--
+        """
+      And the locale file of the "facts" page for the locale "fr" records the translation "Rapide" for "Fast"
+      When the sections of the page "facts" are queried in the locale "fr"
+      Then the raw section of the "Facts" section carries the translation "Rapide" for "Fast"
+      And the raw section of the "Intro" section keeps "Fast cars win." in the source language
+      And the element of the source paragraph "Fast cars win." comes back reading "Fast cars win."
+
+    @coherence
+    Scenario: A msgstr holding markdown characters arrives escaped, never injected as syntax
+      # Frozen contract: the translation is content, never structure. The raw
+      # section must carry the msgstr's markdown-significant characters as
+      # literal text — read back as markdown, the section still shows the
+      # blocks the author wrote, only the strings replaced.
+      Given a page "facts" declared as:
+        """
+        --"Facts
+
+        - Fast
+
+        "--
+        """
+      And the locale file of the "facts" page for the locale "fr" records the translation "Not *so* fast" for "Fast"
+      When the sections of the page "facts" are queried in the locale "fr"
+      Then the element of the source list item "Fast" comes back reading "Not *so* fast"
+      And the raw section of the "Facts" section holds "Not *so* fast" as literal text, its markdown characters escaped
 
   Rule: List items are elements of the structured view
 
@@ -292,6 +398,30 @@ Feature: Serving content translations by locale (target behavior - not yet imple
       And no locale file of the "about" page records "Careers"
       When the content of the page "about" is queried in the locale "fr"
       Then the original text "Careers" is served for that string
+      And the query succeeds without an error
+
+    @coherence
+    Scenario: A section's raw section keeps untranslated strings in the source language
+      # Frozen contract (CEO question, TK-73 round table): the fallback is a
+      # structured-view concept, not an elements-only one — an empty msgstr or
+      # an absent msgid leaves the section's raw section in the source
+      # language, exactly like its elements: both views stay coherent.
+      Given a page "facts" declared as:
+        """
+        --"Facts
+
+        - Fast
+        - Reliable
+
+        "--
+        """
+      And the locale file of the "facts" page for the locale "fr" records the msgid "Fast" with an empty msgstr
+      And no locale file of the "facts" page records "Reliable"
+      When the sections of the page "facts" are queried in the locale "fr"
+      Then the raw section of the "Facts" section keeps "Fast" in the source language
+      And the raw section of the "Facts" section keeps "Reliable" in the source language
+      And the element of the source list item "Fast" comes back reading "Fast"
+      And the element of the source list item "Reliable" comes back reading "Reliable"
       And the query succeeds without an error
 
   Rule: The translated read stays live and coherent per page, file state and locale

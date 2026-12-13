@@ -3,6 +3,8 @@ import path from "node:path";
 import matter from "gray-matter";
 import { FiveMarkdowns, parseMarkdown } from "./parseMarkdown.js";
 import { ContentAccessError, ContentAccessErrorCode } from "./contentAccessError.js";
+import { pageKeyOf } from "./maintainLocaleFiles.js";
+import type { TranslationCatalog } from "./contentTranslations.js";
 
 /**
  * Frontmatter mapping as served to clients. gray-matter types YAML values as
@@ -87,6 +89,12 @@ export class getContentsClass {
 	 *
 	 * @param filePath - The directory path where the `page.md` file is located.
 	 *                   If a directory is given, it appends `/page.md` automatically.
+	 * @param catalogFor - Optional translation seam (slice 3, frozen contract):
+	 *                   given the validated page key, returns the msgid -> msgstr
+	 *                   catalog the read applies to the mdast BEFORE stringify +
+	 *                   projection, so `rawSection` and `elements` stay coherent.
+	 *                   Omitted, the source text is served and no locale file is
+	 *                   read. `rawMarkdown` and `frontmatter` are never translated.
 	 * @returns {Content} The parsed content object with raw Markdown, frontmatter, and structured sections.
 	 *
 	 * @throws {ContentAccessError} If the path is invalid or the content cannot be read.
@@ -94,7 +102,10 @@ export class getContentsClass {
 	 * @see {@link https://github.com/jonschlinkert/gray-matter gray-matter} for frontmatter parsing.
 	 * @see {@link https://github.com/unifiedjs/unified unified} for Markdown processing.
 	 */
-	static getContent(filePath: string): Content {
+	static getContent(
+		filePath: string,
+		catalogFor?: (pageKey: string) => TranslationCatalog,
+	): Content {
 		const { absolutePath, relativePath } = this.resolveContentPath(filePath);
 
 		let rawMarkdown: string;
@@ -108,7 +119,11 @@ export class getContentsClass {
 		// boundary at the source so no `any` leaks downstream (see {@link Frontmatter}).
 		const frontmatter: Frontmatter = matter(rawMarkdown);
 
-		const sections = parseMarkdown(rawMarkdown);
+		const catalog = catalogFor === undefined ? undefined : catalogFor(pageKeyOf(relativePath));
+		// Only pass the catalog when the read carries one: an untranslated read
+		// keeps calling parseMarkdown with its single source argument.
+		const sections =
+			catalog === undefined ? parseMarkdown(rawMarkdown) : parseMarkdown(rawMarkdown, catalog);
 
 		return { path: relativePath, rawMarkdown, frontmatter, sections };
 	}

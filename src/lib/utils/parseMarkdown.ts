@@ -3,6 +3,9 @@ import { unified } from "unified";
 import { List, ListItem, Root, RootContent } from "mdast";
 import remarkStringify from "remark-stringify";
 import { nodeText } from "./mdastText.js";
+import { COMPONENT_MARKER_END, COMPONENT_MARKER_START } from "./componentMarkers.js";
+import { translateMdastNodes } from "./mdastTranslation.js";
+import type { TranslationCatalog } from "./contentTranslations.js";
 
 export type FiveMarkdowns = FiveMarkdown[];
 
@@ -69,14 +72,26 @@ export class ParseMarkdown {
 	/**
 	 * Parses a Markdown string into a structured AST using remark-parse.
 	 *
+	 * The optional `catalog` (slice 3, frozen contract) translates the mdast
+	 * BEFORE stringify + projection, so `rawSection` and `elements` are two
+	 * views of one translated tree. With no catalog (or an empty one) the
+	 * source tree is passed through untouched.
+	 *
 	 * @param {string} md - The raw Markdown content to parse.
+	 * @param {TranslationCatalog} [catalog] - msgid -> non-empty msgstr for the
+	 *   page x locale being served; absent or empty serves the source.
 	 * @returns {FiveMarkdowns} An array of processed content sections, each representing
 	 *   a component block defined by `--"ComponentName` and `"--` markers.
 	 */
-	static parseMarkdown(md: string): FiveMarkdowns {
+	static parseMarkdown(md: string, catalog?: TranslationCatalog): FiveMarkdowns {
 		const rawSection: Root = unified().use(remarkParse).parse(md);
 
-		const parsedMarkdown: FiveMarkdowns = this.getSections(rawSection.children);
+		const nodes =
+			catalog === undefined || catalog.size === 0
+				? rawSection.children
+				: translateMdastNodes(rawSection.children, catalog);
+
+		const parsedMarkdown: FiveMarkdowns = this.getSections(nodes);
 
 		return parsedMarkdown;
 	}
@@ -135,7 +150,7 @@ export class ParseMarkdown {
 
 			if (node.type !== "paragraph") continue;
 			if (node.children[0].type !== "text") continue;
-			if (!node.children[0].value.startsWith(`--"`)) continue;
+			if (!node.children[0].value.startsWith(COMPONENT_MARKER_START)) continue;
 
 			index = i;
 			break;
@@ -160,7 +175,7 @@ export class ParseMarkdown {
 
 			if (node.type !== "paragraph") continue;
 			if (node.children[0].type !== "text") continue;
-			if (!node.children[0].value.startsWith(`"--`)) continue;
+			if (!node.children[0].value.startsWith(COMPONENT_MARKER_END)) continue;
 
 			index = i;
 			break;
@@ -271,14 +286,14 @@ export class ParseMarkdown {
 				const child = node.children[0];
 
 				if (child.type === "text") {
-					if (child.value.startsWith(`--"`)) {
-						ComponentName = child.value.replace(`--"`, "");
+					if (child.value.startsWith(COMPONENT_MARKER_START)) {
+						ComponentName = child.value.replace(COMPONENT_MARKER_START, "");
 						mdast.splice(i, 1);
 						i--;
 						continue;
 					}
 
-					if (child.value === `"--`) {
+					if (child.value === COMPONENT_MARKER_END) {
 						endIndex = i;
 						break;
 					}

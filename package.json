@@ -21,6 +21,7 @@
 	"scripts": {
 		"test": "vitest",
 		"test:run": "vitest run",
+		"test:bdd": "node --import tsx node_modules/@cucumber/cucumber/bin/cucumber.js --profile coherence",
 		"lint": "eslint .",
 		"lint:fix": "eslint . --fix",
 		"format": "prettier --write .",
@@ -49,12 +50,14 @@
 		"yaml": "^2.9.1"
 	},
 	"devDependencies": {
+		"@cucumber/cucumber": "^11.3.0",
 		"@swc/cli": "^0.8.0",
 		"@swc/core": "^1.15.13",
 		"@types/node": "^25.3.0",
 		"@vitest/coverage-v8": "^4.0.18",
 		"eslint": "^9.39.5",
 		"eslint-config-prettier": "^10.1.9",
+		"fast-check": "^4.11.0",
 		"prettier": "^3.10.2",
 		"tsx": "^4.23.15",
 		"typescript": "^5.9.3",

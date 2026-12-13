@@ -50,6 +50,10 @@ default. The GraphQL `content` query takes an optional `locale: SiteLocale`
 (the set is built from `FIVECMS_LOCALES` at startup) and serves the structured
 view with the recorded translations applied.
 
+Translations replace whole content blocks in the markdown tree before a section
+is served, so a `msgstr` containing markdown-significant characters arrives
+escaped literally in `rawSection`, never injected as markdown syntax.
+
 ```
 locales
 ├── about
@@ -114,12 +118,15 @@ GitHub Actions (`.github/workflows/`) enforces the flow described in [docs/WORKF
 
 - `ci.yml` — lint, format check, type-check, unit tests (Node 22.x and 24.x matrix) and build on
   every push and pull request targeting `main` or `staging`. A red pipeline blocks merges and
-  promotion.
+  promotion. The example queries below are smoke-tested against the schema
+  (`src/graphql/__tests__/readmeExamples.test.ts`): the documentation cannot drift from the API
+  unnoticed.
 - `promote-staging-to-main.yml` — once `CI` is green on `staging`, promotes the exact content of
   `staging` onto `main` as a single clean `chore(release):` commit. Idempotent by content
   comparison (`git diff main staging` empty means nothing to do); never force-pushes.
-- `cleanup-merged-branches.yml` — after a successful promotion, deletes work branches whose pull
-  request into `staging` or `main` was merged. Branches with open PRs or without a merged PR are
+- `cleanup-merged-branches.yml` — after a successful promotion, deletes work branches whose content
+  is already carried by `staging` or `main` (content comparison — squash delivery does not preserve
+  ancestry) or whose pull request was merged. Branches with open PRs or undelivered content are
   never touched.
 
 ## Installation
@@ -204,6 +211,20 @@ fragment ComponentFields on Component {
 		... on FiveParagraphElement {
 			paragraph
 		}
+		... on FiveListItemElement {
+			listItem {
+				listKind
+				position
+				text
+				nestedItems {
+					listItem {
+						listKind
+						position
+						text
+					}
+				}
+			}
+		}
 	}
 }
 ```
@@ -234,6 +255,20 @@ fragment ComponentFields on Component {
 		}
 		... on FiveParagraphElement {
 			paragraph
+		}
+		... on FiveListItemElement {
+			listItem {
+				listKind
+				position
+				text
+				nestedItems {
+					listItem {
+						listKind
+						position
+						text
+					}
+				}
+			}
 		}
 	}
 }
@@ -267,6 +302,20 @@ fragment ComponentFields on Component {
 		}
 		... on FiveParagraphElement {
 			paragraph
+		}
+		... on FiveListItemElement {
+			listItem {
+				listKind
+				position
+				text
+				nestedItems {
+					listItem {
+						listKind
+						position
+						text
+					}
+				}
+			}
 		}
 	}
 }
