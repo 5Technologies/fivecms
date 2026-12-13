@@ -1,6 +1,7 @@
 import { GraphQLError } from "graphql";
 import { getContents, getContent, type Content } from "../lib/utils/getContents.js";
-import { applyTranslations, loadCatalog, pageKeyOf } from "../lib/utils/contentTranslations.js";
+import { loadCatalog } from "../lib/utils/contentTranslations.js";
+import { pageKeyOf } from "../lib/utils/maintainLocaleFiles.js";
 import { ContentAccessError, ContentAccessErrorCode } from "../lib/utils/contentAccessError.js";
 import { getNavigation, type NavItem } from "../lib/utils/getNavigation.js";
 import { NavigationError, NavigationErrorCode } from "../lib/utils/navigationError.js";
@@ -173,10 +174,13 @@ export const resolvers = {
 		},
 		/**
 		 * The localized content read (features/content-translations.feature,
-		 * slice 1): the locale is resolved from the explicit argument, the
-		 * request's Accept-Language header, or the default locale; only the
-		 * structured view gets the recorded translations applied, and the
-		 * verbatim rawMarkdown is served untouched whatever the locale.
+		 * slices 1-3): the locale is resolved from the explicit argument, the
+		 * request's Accept-Language header, or the default locale. The page x
+		 * locale catalog is threaded through the read pipeline (slice 3, frozen
+		 * contract): it translates the section mdast before stringify +
+		 * projection, so `rawSection` and `elements` are two views of one
+		 * translated tree; the verbatim rawMarkdown is served untouched
+		 * whatever the locale.
 		 */
 		content(
 			_: unknown,
@@ -185,9 +189,8 @@ export const resolvers = {
 		): Content {
 			try {
 				const locale = resolveLocale(localeArg, acceptLanguageOf(context));
-				const content = getContent(path);
-				if (locale === null) return content;
-				return applyTranslations(content, loadCatalog(pageKeyOf(content.path), locale));
+				if (locale === null) return getContent(path);
+				return getContent(path, (pageKey) => loadCatalog(pageKey, locale));
 			} catch (error) {
 				throw toGraphQLError(error);
 			}

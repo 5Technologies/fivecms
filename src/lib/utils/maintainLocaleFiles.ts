@@ -39,6 +39,7 @@ import { List, RootContent } from "mdast";
 import { PoEntry, PoFile } from "./poFile.js";
 import { LocaleMaintenanceError, LocaleMaintenanceErrorCode } from "./localeMaintenanceError.js";
 import { nodeText } from "./mdastText.js";
+import { isComponentMarker } from "./componentMarkers.js";
 
 export type LocaleMaintenanceInput = {
 	/** Root of the content tree: directories containing `page.md` files. */
@@ -211,17 +212,6 @@ function listStrings(list: List): string[] {
 }
 
 /**
- * True for the component section marker paragraphs (`--"ComponentName` and
- * `"--`, see parseMarkdown.ts): they structure the page for rendering, they
- * are not presented content, so they never become msgids.
- */
-function isComponentMarker(block: RootContent): boolean {
-	if (block.type !== "paragraph") return false;
-	const first = block.children[0];
-	return first.type === "text" && (first.value.startsWith(`--"`) || first.value.startsWith(`"--`));
-}
-
-/**
  * Brings one locale file of one page in step with its page:
  * - missing file -> created, pre-filled with the page's msgids and empty msgstr;
  * - existing file whose entries already match the page (order, msgids and
@@ -309,6 +299,17 @@ function pruneRemovedPages(localesRoot: string, pages: Page[]): void {
 function removeLocaleFile(absoluteFile: string): void {
 	if (!absoluteFile.endsWith(".po")) return;
 	fs.rmSync(absoluteFile, { force: true });
+}
+
+/**
+ * The maintenance-locale-tree page key of a content path relative to the
+ * content root: "about/page.md" -> "about", "page.md" -> "" (home page).
+ * Exported for the read side: the translated read serves exactly the page
+ * keys this maintenance layout defines (features/content-translations.feature).
+ */
+export function pageKeyOf(relativePath: string): string {
+	const normalized = relativePath.split(path.sep).join("/");
+	return normalized === PAGE_FILE ? HOME_PAGE_KEY : path.posix.dirname(normalized);
 }
 
 /**

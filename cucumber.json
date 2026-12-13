@@ -1,0 +1,8 @@
+{
+	"coherence": {
+		"paths": ["features/content-translations.feature"],
+		"tags": "@coherence",
+		"import": ["features/step_definitions/content-translations.coherence.steps.ts"],
+		"strict": true
+	}
+}
