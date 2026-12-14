@@ -137,6 +137,16 @@ npm ci
 
 `npm ci` is used instead of npm install to ensure that the exact versions of the dependencies are installed as specified in the package-lock.json file. This is important for ensuring that the application runs consistently across different environments.
 
+## Requirements & troubleshooting
+
+- Always run `npm ci` after a `git pull`: dependencies change between releases
+  (e.g. `fast-check` was added as a dev dependency in slice 3), and a stale
+  `node_modules` is the top cause of local build failures.
+- `npm run build` starts with `tsc --noEmit` over both source and tests, so it
+  needs the full devDependencies — never install with `--omit=dev` to build.
+- `npm run dev` (tsx) does no type-check: a stale install first surfaces at
+  build time, missing imports cascading into unrelated type errors.
+
 ## Usage
 
 ```bash
