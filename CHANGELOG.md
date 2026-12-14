@@ -8,6 +8,16 @@ bump semver on their own (frozen contract, slice 3). Current version: **26.2.1**
 
 ## [26.2.1] — 2026-12-13
 
+### Docs — environment hygiene (2026-12-15)
+
+#### Added
+
+- README "Requirements & troubleshooting": always `npm ci` after a `git pull`; `npm run build`
+  type-checks source and tests and requires full devDependencies (never `--omit=dev`);
+  `npm run dev` (tsx) does no type-check. Prevention for the stale-`node_modules` incident
+  (TK-73): no repository defect — the missing `fast-check` dev dependency cascaded into 33 TS
+  errors on a local pre-slice-3 install.
+
 ### Slice 3 — rawSection/elements translation coherence (2026-12-13)
 
 _Frozen contract `arbitrage-rawsection-coherence` (TK-73); implementation D hardened form (a),
