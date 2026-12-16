@@ -1,10 +1,5 @@
 @content @target
 Feature: Keeping locale files in step with the content (target behavior - not yet implemented)
-  # NOT YET IMPLEMENTED. This is the maintenance slice of the locale story;
-  # reading and updating translations is specified in
-  # features/content-translations.feature. Separate implementation slice,
-  # hence a separate feature file. Do not treat these scenarios as live.
-
   The locale files under the locales root must never drift from the
   content. The app is configured with a set of locales; that set drives
   generation: at start, every page gets one locale file per configured
@@ -16,6 +11,17 @@ Feature: Keeping locale files in step with the content (target behavior - not ye
   translations included. Translators always have a complete, current and
   stable file to work on.
 
+  # NOT YET IMPLEMENTED. This is the maintenance slice of the locale story;
+  # reading and updating translations is specified in
+  # features/content-translations.feature. Separate implementation slice,
+  # hence a separate feature file. Do not treat these scenarios as live.
+  #
+  # The description must sit directly under the Feature line: in Gherkin a
+  # comment before the description swallows it and silently makes the file
+  # unparseable — the same defect fixed on
+  # features/content-translations.feature in TK-78. It surfaced here when
+  # TK-90 gave this file its executable @emphasis layer.
+  #
   # Vocabulary resolved from the CEO draft (TK-40):
   # - "the first time the app crawls to contents": the content crawl runs
   #   at app start; "first time" means no locale file exists yet for a
