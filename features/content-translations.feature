@@ -451,9 +451,13 @@ Feature: Serving content translations by locale (target behavior - not yet imple
     # the author's "_" and "*" spellings normalized to one key at extraction,
     # the verbatim rawMarkdown never touched. A block is marker-translatable
     # only if its inline content is text, emphasis and strong: any link,
-    # inline code, image, autolink, inline HTML, forced line break, or a
-    # literal {em}/{strong} spelling in the source text keeps today's flat
-    # msgid, untranslated (pinned current behavior). A malformed msgstr
+    # inline code, image, autolink, inline HTML or forced line break keeps
+    # today's flat msgid, untranslated (pinned current behavior). A literal
+    # {em}/{strong} spelling in the source text only leaves the MARKER scope:
+    # the msgid stays flat and a single-text block of that kind is still
+    # translated as any other plain block, the braces served in both views
+    # staying inert literal text (the flat rule-(a) path is frozen). A
+    # malformed msgstr
     # (unclosed marker, stray closer, crossing pairs, empty pair) falls back
     # to the source language in BOTH views, never an error; a msgstr with no
     # pair at all is valid — the target language may legitimately drop the
@@ -567,7 +571,19 @@ Feature: Serving content translations by locale (target behavior - not yet imple
         | Ship with the `--flag` set to *true*. | Ship with the --flag set to true. | Expédiez avec l'option --flag réglée sur true. |
         | Ship *fast*, see <https://example.com>. | Ship fast, see https://example.com. | Expédiez vite, consultez https://example.com. |
         | The *word* is <b>bold</b> in html. | The word is <b>bold</b> in html. | Le mot est en gras en html. |
-        | We write {em}literal{/em} braces. | We write {em}literal{/em} braces. | Nous écrivons des accolades littérales. |
+
+    @emphasis
+    Scenario: A single-text block spelling marker braces literally keeps its flat key and is translated as a plain block
+      Given the "news" page has a "News" section holding the paragraph "We write {em}literal{/em} braces."
+      And the locale file of the "news" page for the locale "fr" records the translation "Nous écrivons {des accolades} littérales." for the msgid "We write {em}literal{/em} braces."
+      When the structured view of the page "news" is queried in the locale "fr"
+      Then the raw section of the "News" section reads back as one paragraph
+      And the raw section of the "News" section holds "Nous écrivons {des accolades} littérales." as plain text
+      And the raw section of the "News" section carries no emphasis
+      And the raw section of the "News" section serves no marker braces
+      And the paragraph element of the "News" section reads "Nous écrivons {des accolades} littérales."
+      And the paragraph element of the "News" section serves no marker braces
+      And the query succeeds without an error
 
     @emphasis
     Scenario: A paragraph with a forced line break stays out of the marker scope, untranslated
