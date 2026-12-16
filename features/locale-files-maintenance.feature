@@ -296,12 +296,12 @@ Feature: Keeping locale files in step with the content (target behavior - not ye
       And the locale file of the "news" page for the locale "fr" carries no migration comment
 
       Examples:
-        | source | flat | marked |
-        | Read the *release notes* on [our blog](https://example.com/blog). | Read the release notes on our blog. | Read the {em}release notes{/em} on [our blog](https://example.com/blog). |
-        | Ship with the `--flag` set to *true*. | Ship with the --flag set to true. | Ship with the `--flag` set to {em}true{/em}. |
-        | Ship *fast*, see <https://example.com>. | Ship fast, see https://example.com. | Ship {em}fast{/em}, see <https://example.com>. |
-        | The *word* is <b>bold</b> in html. | The word is <b>bold</b> in html. | The {em}word{/em} is <b>bold</b> in html. |
-        | See the *logo* at ![Five logo](https://example.com/logo.png). | See the logo at . | See the {em}logo{/em} at ![Five logo](https://example.com/logo.png). |
+        | source | flat | marked | msgstr |
+        | Read the *release notes* on [our blog](https://example.com/blog). | Read the release notes on our blog. | Read the {em}release notes{/em} on [our blog](https://example.com/blog). | Lisez les notes de version sur notre blog. |
+        | Ship with the `--flag` set to *true*. | Ship with the --flag set to true. | Ship with the `--flag` set to {em}true{/em}. | Expédiez avec l'option --flag réglée sur true. |
+        | Ship *fast*, see <https://example.com>. | Ship fast, see https://example.com. | Ship {em}fast{/em}, see <https://example.com>. | Expédiez vite, consultez https://example.com. |
+        | The *word* is <b>bold</b> in html. | The word is <b>bold</b> in html. | The {em}word{/em} is <b>bold</b> in html. | Le mot est en gras en html. |
+        | See the *logo* at ![Five logo](https://example.com/logo.png). | See the logo at . | See the {em}logo{/em} at ![Five logo](https://example.com/logo.png). | Voyez le logo Five ici. |
 
     @emphasis
     Scenario: A source paragraph spelling a marker literally keeps its flattened entry, never a migration
