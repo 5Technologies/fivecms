@@ -462,7 +462,8 @@ Feature: Serving content translations by locale (target behavior - not yet imple
     # to the source language in BOTH views, never an error; a msgstr with no
     # pair at all is valid — the target language may legitimately drop the
     # emphasis. Nesting is valid; the canonical rendering is emphasis around
-    # strong. The slice-3 principle holds with full force here: the raw
+    # strong, whichever way the msgstr happens to spell the nesting. The
+    # slice-3 principle holds with full force here: the raw
     # section and the elements of a section are two views of one translated
     # tree, and the marks land on the same words in both views — the detail
     # of the inline-marks fields is deliberately kept out of the Gherkin.
@@ -529,6 +530,28 @@ Feature: Serving content translations by locale (target behavior - not yet imple
       And the paragraph element of the "News" section reads "Des vitesses rapides ultra soutenues."
       And the paragraph element of the "News" section emphasizes "rapides ultra soutenues"
       And the paragraph element of the "News" section puts the strong on "ultra"
+      And the query succeeds without an error
+
+    @emphasis
+    Scenario: A translation nesting strong around emphasis is served with the canonical emphasis around strong
+      Given the page "news" is authored with:
+        """
+        --"News
+
+        Ship *fast **furious** speeds*.
+
+        "--
+        """
+      And the locale file of the "news" page for the locale "fr" records the translation "Des vitesses {strong}rapides {em}ultra{/em} soutenues{/strong}." for the msgid "Ship {em}fast {strong}furious{/strong} speeds{/em}."
+      When the structured view of the page "news" is queried in the locale "fr"
+      Then the raw section of the "News" section reads back as one paragraph
+      And the raw section of the "News" section emphasizes "rapides ultra soutenues"
+      And the raw section of the "News" section puts the strong on "ultra"
+      And the raw section of the "News" section nests the strong "ultra" inside the emphasis "rapides ultra soutenues"
+      And the paragraph element of the "News" section reads "Des vitesses rapides ultra soutenues."
+      And the paragraph element of the "News" section emphasizes "rapides ultra soutenues"
+      And the paragraph element of the "News" section puts the strong on "ultra"
+      And the raw section and the paragraph element of the "News" section put their marks on the same words
       And the query succeeds without an error
 
     @emphasis
