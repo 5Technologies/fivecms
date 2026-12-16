@@ -571,6 +571,7 @@ Feature: Serving content translations by locale (target behavior - not yet imple
         | Ship with the `--flag` set to *true*. | Ship with the --flag set to true. | Expédiez avec l'option --flag réglée sur true. |
         | Ship *fast*, see <https://example.com>. | Ship fast, see https://example.com. | Expédiez vite, consultez https://example.com. |
         | The *word* is <b>bold</b> in html. | The word is <b>bold</b> in html. | Le mot est en gras en html. |
+        | See the *logo* at ![Five logo](https://example.com/logo.png). | See the logo at . | Voyez le logo Five ici. |
 
     @emphasis
     Scenario: A single-text block spelling marker braces literally keeps its flat key and is translated as a plain block

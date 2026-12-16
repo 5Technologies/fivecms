@@ -301,6 +301,7 @@ Feature: Keeping locale files in step with the content (target behavior - not ye
         | Ship with the `--flag` set to *true*. | Ship with the --flag set to true. | Ship with the `--flag` set to {em}true{/em}. |
         | Ship *fast*, see <https://example.com>. | Ship fast, see https://example.com. | Ship {em}fast{/em}, see <https://example.com>. |
         | The *word* is <b>bold</b> in html. | The word is <b>bold</b> in html. | The {em}word{/em} is <b>bold</b> in html. |
+        | See the *logo* at ![Five logo](https://example.com/logo.png). | See the logo at . | See the {em}logo{/em} at ![Five logo](https://example.com/logo.png). |
 
     @emphasis
     Scenario: A source paragraph spelling a marker literally keeps its flattened entry, never a migration
