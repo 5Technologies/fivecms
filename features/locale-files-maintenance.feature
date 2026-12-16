@@ -18,7 +18,7 @@ Feature: Keeping locale files in step with the content (target behavior - not ye
   #
   # The description must sit directly under the Feature line: in Gherkin a
   # comment before the description swallows it and silently makes the file
-  # unparseable — the same defect fixed on
+  # unparseable — the same defect that was fixed on
   # features/content-translations.feature in TK-78. It surfaced here when
   # TK-90 gave this file its executable @emphasis layer.
   #
@@ -182,3 +182,130 @@ Feature: Keeping locale files in step with the content (target behavior - not ye
       Then every locale file for the locale "cs" is unchanged, byte for byte
       And the "about" page has a locale file for each of the locales "en" and "fr"
       And a root locale file exists for each of the locales "en" and "fr"
+
+  Rule: A flattened key of a formatted block migrates to emphasis markers without losing its translation
+
+    # Frozen contract (TK-85 round table synthesis §3 and §7, CEO decisions of
+    # 2026-12-15): extraction of a formatted block now records its msgid with
+    # canonical paired markers — {em}…{/em} for emphasis, {strong}…{/strong}
+    # for strong; the author's "_" and "*" spellings normalize to the SAME
+    # marker key, and the rawMarkdown bytes are never touched. Because this
+    # pass deletes every entry whose msgid no longer matches the extraction,
+    # the hand-typed translations the CEO already recorded under the old
+    # flattened keys would vanish at the first start (features/
+    # content-translations.feature, Rule "Inline emphasis survives the
+    # translation round trip", states the read side). Migration is therefore
+    # part of the maintenance contract:
+    # - a legacy flattened entry of a block that is now marker-translatable is
+    #   carried over: the marker msgid is recorded, its msgstr is taken from
+    #   the legacy entry, and the entry gets the machine comment
+    #   `# msgid updated automatically: emphasis markers added` — that exact
+    #   text, written exactly once however many times the app starts;
+    # - migration is idempotent: a second start changes the file nothing;
+    # - one legacy key can spawn several marker keys (collision): the flat
+    #   entry keeps its msgstr by exact match, every derived marker entry
+    #   receives a COPY of the legacy msgstr plus the same comment;
+    # - blocks out of the marker scope (links, code, images, autolinks,
+    #   inline HTML, forced line breaks, or a literal {em}/{strong} spelling
+    #   in the source text) keep today's flattened entry, untouched, with no
+    #   migration comment;
+    # - accepted asymmetry, logged in the decision record: removing the
+    #   emphasis from the source text flips the block back to a flat msgid
+    #   and orphans the marker entry — the existing deletion rule drops it,
+    #   hand-typed translation included. Observable in the file, never an
+    #   error.
+    # Operational note (not Gherkin): a content-based snapshot of the live
+    # locales tree is mandatory before the first start after the upgrade
+    # (round table §5) — it protects against the downgrade trap.
+    #
+    # Executable through the cucumber profile "emphasis" from features/
+    # step_definitions/content-translations.emphasis.steps.ts. Red until the
+    # implementation lands, by design.
+
+    @emphasis
+    Scenario Outline: A formatted block records its msgid with emphasis markers
+      Given the "news" page presents the paragraph "<source>"
+      And no locale file exists for the "news" page
+      When the app starts
+      Then the locale file of the "news" page for the locale "fr" records the msgid "<msgid>"
+      And the msgstr of "<msgid>" in the locale file of the "news" page for the locale "fr" is empty
+
+      Examples:
+        | source | msgid |
+        | Breaking changes at the *universe* scale. | Breaking changes at the {em}universe{/em} scale. |
+        | Breaking changes at the _universe_ scale. | Breaking changes at the {em}universe{/em} scale. |
+        | Ship *fast **furious** speeds*. | Ship {em}fast {strong}furious{/strong} speeds{/em}. |
+
+    @emphasis
+    Scenario: A hand-typed translation under the flattened key is carried over to the marker key
+      Given the locale file of the "news" page for the locale "fr" already records the translation "Des changements majeurs dans l'univers." for the flattened msgid "Breaking changes at the universe scale."
+      And the "news" page presents the paragraph "Breaking changes at the *universe* scale."
+      When the app starts
+      Then the locale file of the "news" page for the locale "fr" records the msgid "Breaking changes at the {em}universe{/em} scale."
+      And the msgstr of "Breaking changes at the {em}universe{/em} scale." in the locale file of the "news" page for the locale "fr" is "Des changements majeurs dans l'univers."
+      And the entry for "Breaking changes at the {em}universe{/em} scale." in the locale file of the "news" page for the locale "fr" carries the comment "# msgid updated automatically: emphasis markers added" exactly once
+      And no entry of the locale file of the "news" page for the locale "fr" records the msgid "Breaking changes at the universe scale."
+
+    @emphasis
+    Scenario: Starting twice never migrates an entry twice
+      Given the locale file of the "news" page for the locale "fr" already records the translation "Des changements majeurs dans l'univers." for the flattened msgid "Breaking changes at the universe scale."
+      And the "news" page presents the paragraph "Breaking changes at the *universe* scale."
+      When the app starts
+      And the app starts again
+      Then the locale file of the "news" page for the locale "fr" is unchanged, byte for byte
+      And the entry for "Breaking changes at the {em}universe{/em} scale." in the locale file of the "news" page for the locale "fr" carries the comment "# msgid updated automatically: emphasis markers added" exactly once
+
+    @emphasis
+    Scenario: A page holding both a plain string and its emphasized twin gets two keys, the legacy translation copied to the marker key
+      Given the locale file of the "news" page for the locale "fr" already records the translation "Bonjour le monde." for the flattened msgid "Hello world."
+      And the "news" page presents the paragraphs "Hello world." and "Hello *world*."
+      When the app starts
+      Then the entry for "Hello world." in the locale file of the "news" page for the locale "fr" keeps the msgstr "Bonjour le monde."
+      And the locale file of the "news" page for the locale "fr" records the msgid "Hello {em}world{/em}."
+      And the msgstr of "Hello {em}world{/em}." in the locale file of the "news" page for the locale "fr" is "Bonjour le monde."
+      And the entry for "Hello {em}world{/em}." in the locale file of the "news" page for the locale "fr" carries the comment "# msgid updated automatically: emphasis markers added" exactly once
+
+    @emphasis
+    Scenario: Changing the emphasis spelling keeps the same marker key and its translation
+      Given the locale file of the "news" page for the locale "fr" already records the translation "Des changements majeurs dans l'univers." for the msgid "Breaking changes at the {em}universe{/em} scale."
+      And the "news" page presents the paragraph "Breaking changes at the _universe_ scale."
+      When the app starts
+      Then the msgstr of "Breaking changes at the {em}universe{/em} scale." in the locale file of the "news" page for the locale "fr" is "Des changements majeurs dans l'univers."
+      And no entry of the locale file of the "news" page for the locale "fr" records the msgid "Breaking changes at the universe scale."
+      And the locale file of the "news" page for the locale "fr" carries no migration comment
+
+    @emphasis
+    Scenario: Removing the emphasis from the source orphans the marker entry, hand-typed translation included
+      # Accepted asymmetry (round table decision 9): the reverse mapping is
+      # ambiguous, so v1 lets the existing deletion rule drop the orphan.
+      # Observable in the file, never an error; the CEO re-types.
+      Given the locale file of the "news" page for the locale "fr" already records the translation "Bonjour le monde." for the msgid "Hello {em}world{/em}."
+      And the "news" page presents the paragraph "Hello world."
+      When the app starts
+      Then the locale file of the "news" page for the locale "fr" records the msgid "Hello world."
+      And no entry of the locale file of the "news" page for the locale "fr" records the msgid "Hello {em}world{/em}."
+      And the text "Bonjour le monde." appears nowhere in the locale files of the "news" page
+
+    @emphasis
+    Scenario Outline: A block out of the marker scope keeps its flattened entry untouched by the migration
+      Given the locale file of the "news" page for the locale "fr" already records the translation "<msgstr>" for the flattened msgid "<flat>"
+      And the "news" page presents the paragraph "<source>"
+      When the app starts
+      Then the entry for "<flat>" in the locale file of the "news" page for the locale "fr" keeps the msgstr "<msgstr>"
+      And no entry of the locale file of the "news" page for the locale "fr" records the msgid "<marked>"
+      And the locale file of the "news" page for the locale "fr" carries no migration comment
+
+      Examples:
+        | source | flat | marked |
+        | Read the *release notes* on [our blog](https://example.com/blog). | Read the release notes on our blog. | Read the {em}release notes{/em} on [our blog](https://example.com/blog). |
+        | Ship with the `--flag` set to *true*. | Ship with the --flag set to true. | Ship with the `--flag` set to {em}true{/em}. |
+        | Ship *fast*, see <https://example.com>. | Ship fast, see https://example.com. | Ship {em}fast{/em}, see <https://example.com>. |
+        | The *word* is <b>bold</b> in html. | The word is <b>bold</b> in html. | The {em}word{/em} is <b>bold</b> in html. |
+
+    @emphasis
+    Scenario: A source paragraph spelling a marker literally keeps its flattened entry, never a migration
+      Given the locale file of the "news" page for the locale "fr" already records the translation "Nous écrivons des accolades littérales." for the flattened msgid "We write {em}literal{/em} braces."
+      And the "news" page presents the paragraph "We write {em}literal{/em} braces."
+      When the app starts
+      Then the entry for "We write {em}literal{/em} braces." in the locale file of the "news" page for the locale "fr" keeps the msgstr "Nous écrivons des accolades littérales."
+      And the locale file of the "news" page for the locale "fr" carries no migration comment

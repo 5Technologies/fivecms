@@ -442,3 +442,168 @@ Feature: Serving content translations by locale (target behavior - not yet imple
       And the content of the page "about" is queried in the locale "cs"
       And the content of the page "about" is queried in the locale "fr" again
       Then the translated text "Notre mission" is served for the string "Our Mission"
+
+  Rule: Inline emphasis survives the translation round trip
+
+    # Frozen contract (TK-85 round table synthesis §3 and §7, CEO decisions of
+    # 2026-12-15): a formatted block's msgid carries its emphasis as canonical
+    # paired markers — {em}…{/em} for emphasis, {strong}…{/strong} for strong,
+    # the author's "_" and "*" spellings normalized to one key at extraction,
+    # the verbatim rawMarkdown never touched. A block is marker-translatable
+    # only if its inline content is text, emphasis and strong: any link,
+    # inline code, image, autolink, inline HTML, forced line break, or a
+    # literal {em}/{strong} spelling in the source text keeps today's flat
+    # msgid, untranslated (pinned current behavior). A malformed msgstr
+    # (unclosed marker, stray closer, crossing pairs, empty pair) falls back
+    # to the source language in BOTH views, never an error; a msgstr with no
+    # pair at all is valid — the target language may legitimately drop the
+    # emphasis. Nesting is valid; the canonical rendering is emphasis around
+    # strong. The slice-3 principle holds with full force here: the raw
+    # section and the elements of a section are two views of one translated
+    # tree, and the marks land on the same words in both views — the detail
+    # of the inline-marks fields is deliberately kept out of the Gherkin.
+    #
+    # NOT YET IMPLEMENTED: this cluster is the specification chain v2 builds
+    # against. It is executable through the cucumber profile "emphasis" from
+    # features/step_definitions/content-translations.emphasis.steps.ts, a NEW
+    # step file — the five frozen @coherence scenarios above and their step
+    # file stay byte-identical (lock-guard policy). Red on the missing
+    # capability, never on the infrastructure, by design.
+
+    @emphasis
+    Scenario: A translated paragraph moves its emphasis where the target language wants it
+      Given the page "news" is authored with:
+        """
+        --"News
+
+        Breaking changes at the *universe* scale.
+
+        "--
+        """
+      And the locale file of the "news" page for the locale "fr" records the translation "Des changements majeurs {em}dans l'univers{/em}." for the msgid "Breaking changes at the {em}universe{/em} scale."
+      When the structured view of the page "news" is queried in the locale "fr"
+      Then the raw section of the "News" section reads back as one paragraph
+      And the raw section of the "News" section emphasizes "dans l'univers"
+      And the raw section of the "News" section holds "Des changements majeurs" as plain text
+      And the paragraph element of the "News" section reads "Des changements majeurs dans l'univers."
+      And the paragraph element of the "News" section emphasizes "dans l'univers"
+      And the raw section and the paragraph element of the "News" section put their marks on the same words
+      And the query succeeds without an error
+
+    @emphasis
+    Scenario: A translation that drops the emphasis is valid and serves plain text in both views
+      Given the page "news" is authored with:
+        """
+        --"News
+
+        Breaking changes at the *universe* scale.
+
+        "--
+        """
+      And the locale file of the "news" page for the locale "fr" records the translation "Des changements majeurs dans l'univers." for the msgid "Breaking changes at the {em}universe{/em} scale."
+      When the structured view of the page "news" is queried in the locale "fr"
+      Then the raw section of the "News" section reads back as one paragraph
+      And the raw section of the "News" section carries no emphasis
+      And the paragraph element of the "News" section reads "Des changements majeurs dans l'univers."
+      And the paragraph element of the "News" section carries no emphasis
+      And the query succeeds without an error
+
+    @emphasis
+    Scenario: Emphasis around strong survives the round trip as one coherent tree
+      Given the page "news" is authored with:
+        """
+        --"News
+
+        Ship *fast **furious** speeds*.
+
+        "--
+        """
+      And the locale file of the "news" page for the locale "fr" records the translation "Des vitesses {em}rapides {strong}ultra{/strong} soutenues{/em}." for the msgid "Ship {em}fast {strong}furious{/strong} speeds{/em}."
+      When the structured view of the page "news" is queried in the locale "fr"
+      Then the raw section of the "News" section emphasizes "rapides ultra soutenues"
+      And the raw section of the "News" section nests the strong "ultra" inside the emphasis "rapides ultra soutenues"
+      And the paragraph element of the "News" section reads "Des vitesses rapides ultra soutenues."
+      And the paragraph element of the "News" section emphasizes "rapides ultra soutenues"
+      And the paragraph element of the "News" section puts the strong on "ultra"
+      And the query succeeds without an error
+
+    @emphasis
+    Scenario Outline: A malformed marker pair in the translation serves the source block, never broken markup
+      Given the page "news" is authored with:
+        """
+        --"News
+
+        Breaking changes at the *universe* scale.
+
+        "--
+        """
+      And the locale file of the "news" page for the locale "fr" records the translation "<msgstr>" for the msgid "Breaking changes at the {em}universe{/em} scale."
+      When the structured view of the page "news" is queried in the locale "fr"
+      Then the raw section of the "News" section keeps the authored paragraph unchanged
+      And the raw section of the "News" section serves no marker braces
+      And the paragraph element of the "News" section reads "Breaking changes at the universe scale."
+      And the paragraph element of the "News" section serves no marker braces
+      And the query succeeds without an error
+
+      Examples:
+        | msgstr |
+        | Des {em}changements majeurs dans l'univers. |
+        | Des changements majeurs {/em}dans l'univers. |
+        | {em}Des {strong}changements{/em} majeurs{/strong} dans l'univers. |
+        | Des {em}{/em}changements majeurs dans l'univers. |
+
+    @emphasis
+    Scenario Outline: A block holding an out-of-scope construct keeps today's flat key and stays untranslated
+      Given the "news" page has a "News" section holding the paragraph "<source>"
+      And the locale file of the "news" page for the locale "fr" records the translation "<msgstr>" for the msgid "<flat>"
+      When the structured view of the page "news" is queried in the locale "fr"
+      Then the raw section of the "News" section keeps the authored paragraph unchanged
+      And the paragraph element of the "News" section reads "<flat>"
+      And the query succeeds without an error
+
+      Examples:
+        | source | flat | msgstr |
+        | Read the *release notes* on [our blog](https://example.com/blog). | Read the release notes on our blog. | Lisez les notes de version sur notre blog. |
+        | Ship with the `--flag` set to *true*. | Ship with the --flag set to true. | Expédiez avec l'option --flag réglée sur true. |
+        | Ship *fast*, see <https://example.com>. | Ship fast, see https://example.com. | Expédiez vite, consultez https://example.com. |
+        | The *word* is <b>bold</b> in html. | The word is <b>bold</b> in html. | Le mot est en gras en html. |
+        | We write {em}literal{/em} braces. | We write {em}literal{/em} braces. | Nous écrivons des accolades littérales. |
+
+    @emphasis
+    Scenario: A paragraph with a forced line break stays out of the marker scope, untranslated
+      Given the page "news" is authored with:
+        """
+        --"News
+
+        First *line*\
+        second one.
+
+        "--
+        """
+      And the locale file of the "news" page for the locale "fr" records the translation "Première ligne, seconde ligne." for the msgid "First line second one."
+      When the structured view of the page "news" is queried in the locale "fr"
+      Then the raw section of the "News" section keeps the authored paragraph unchanged
+      And the paragraph element of the "News" section reads "First line second one."
+      And the query succeeds without an error
+
+    @emphasis
+    Scenario: A plain string and its emphasized twin on one page are translated independently
+      Given the page "news" is authored with:
+        """
+        --"News
+
+        Hello world.
+
+        Hello *world*.
+
+        "--
+        """
+      And the locale file of the "news" page for the locale "fr" records the translation "Bonjour le monde." for the msgid "Hello world."
+      And the locale file of the "news" page for the locale "fr" records the translation "Bonjour {em}monde{/em}." for the msgid "Hello {em}world{/em}."
+      When the structured view of the page "news" is queried in the locale "fr"
+      Then the raw section of the "News" section reads back as two paragraphs
+      And the raw section of the "News" section emphasizes "monde"
+      And the first paragraph element of the "News" section reads "Bonjour le monde."
+      And the second paragraph element of the "News" section reads "Bonjour monde."
+      And the second paragraph element of the "News" section emphasizes "monde"
+      And the query succeeds without an error
