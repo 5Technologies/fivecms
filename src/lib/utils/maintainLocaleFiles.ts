@@ -39,6 +39,7 @@ import { List, RootContent } from "mdast";
 import { PoEntry, PoFile } from "./poFile.js";
 import { LocaleMaintenanceError, LocaleMaintenanceErrorCode } from "./localeMaintenanceError.js";
 import { blockMsgid, type BlockMsgid } from "./mdastMsgid.js";
+import { stripTokens } from "./inlineMarkers.js";
 import { isComponentMarker } from "./componentMarkers.js";
 
 export type LocaleMaintenanceInput = {
@@ -71,11 +72,11 @@ export type LocaleMaintenanceInput = {
 export type LocaleFileReportStatus = "created" | "unchanged" | "updated" | "deleted";
 
 /**
- * One msgid migration the phase-2 emphasis-markers work would perform: the
- * legacy flat msgid rewritten into the derived markers msgid, msgstr copied
- * along (never consumed) and the machine-countable comment appended on the
- * derived entry only (contract §3.8). Empty while the msgid computation is
- * flat - the pinned current behavior of the dry run (TK-97).
+ * One msgid migration the emphasis-markers chain performs (phase 2, contract
+ * §3.8): the legacy flat msgid rewritten into the derived markers msgid,
+ * msgstr copied along (never consumed) and the machine-countable comment
+ * appended on the derived entry only. Populated whenever the extraction
+ * records a markers msgid deriving from an existing translated flat entry.
  */
 export type MsgidMigrationReport = {
 	/** The legacy flat msgid currently on disk. */
@@ -106,7 +107,7 @@ export type LocaleFileReport = {
 export type LocaleMaintenanceReport = {
 	dryRun: boolean;
 	files: LocaleFileReport[];
-	/** Total msgid migrations; 0 while the msgid computation stays flat (TK-97 pin). */
+	/** Total msgid migrations, §3.8 emphasis markers included (0 without any). */
 	migratedCount: number;
 	/** Files carrying at least one migration. */
 	migratedFileCount: number;
@@ -232,11 +233,13 @@ function crawlPages(contentRoot: string): Page[] {
 }
 
 /**
- * Extracts the page's source strings, in reading order, from raw Markdown:
+ * Extracts the page's source msgids, in reading order, from raw Markdown:
  * a source string is one presented block (heading, paragraph, ...), and a
  * list contributes one string per list item. Component section markers,
- * empty blocks and strings repeated on the page contribute nothing new: a
- * repeated string is recorded once, at its first position.
+ * empty blocks and msgids repeated on the page contribute nothing new: a
+ * repeated msgid is recorded once, at its first position. Every msgid comes
+ * from `blockMsgid` with its kind tag (§3.3): one computation site, the
+ * migration gate carried as data.
  */
 function extractSourceStrings(rawMarkdown: string): BlockMsgid[] {
 	// gray-matter strips the YAML frontmatter: it configures the page, it is
@@ -259,8 +262,7 @@ function extractSourceStrings(rawMarkdown: string): BlockMsgid[] {
 /**
  * The msgids one top-level block contributes: nothing for a component
  * section marker, one msgid per list item for a list, and one msgid for
- * any other presented block (empty blocks contribute nothing). Every msgid
- * comes from `blockMsgid` with its kind tag: one computation site (§3.3).
+ * any other presented block (empty blocks contribute nothing).
  */
 function blockStrings(block: RootContent): BlockMsgid[] {
 	if (isComponentMarker(block)) return [];
@@ -296,10 +298,16 @@ function listStrings(list: List): BlockMsgid[] {
  *   page-removed strings dropped with their whole entry (Rules 4 and 6, and
  *   the round 4 Rule "rewriting a locale file preserves its comments").
  *
- * `dryRun` runs every computation above and records the outcome into `files`
- * (added / dropped / kept / migrated msgids) but performs NO write: the
- * phase-2 msgid migration will hook into this same `updated` path (contract
- * §3.8), filling `report.migrated` without touching the CLI (TK-97).
+ * Phase-2 emphasis migration (§3.8), on the SAME decision path (never forked):
+ * when the extraction records a `markers` msgid with no exact entry and the
+ * file holds a legacy flat entry equal to `stripTokens(markers msgid)`, that
+ * legacy entry is COPIED (never consumed) onto the marker msgid — msgstr and
+ * comments preserved, plus the machine-countable {@link MIGRATION_COMMENT}
+ * exactly once on the derived entry. Collisions keep both keys: the exact
+ * flat hit wins on its own bytes, the marker twin receives the copy. The
+ * whole migration is gated on the `kind` tag, never on msgid bytes (§3.3).
+ * Every migration is reported in `report.migrated`, in dry runs included —
+ * the ops dry-run contract of TK-97, with no CLI change.
  */
 function syncLocaleFile(
 	localesRoot: string,
@@ -330,7 +338,11 @@ function syncLocaleFile(
 			report.added = msgids.map((extracted) => extracted.msgid);
 			if (dryRun) return;
 			fs.mkdirSync(path.dirname(file), { recursive: true });
-			fs.writeFileSync(file, PoFile.serialize({ headerComments: [], entries: desired }), "utf-8");
+			fs.writeFileSync(
+				file,
+				PoFile.serialize({ headerComments: [], entries: desired }),
+				"utf-8",
+			);
 			return;
 		}
 
@@ -341,25 +353,9 @@ function syncLocaleFile(
 		}
 
 		report.status = "updated";
-		const recorded = new Map(current.entries.map((entry) => [entry.msgid, entry]));
-		const desiredMsgids = new Set(desired.map((entry) => entry.msgid));
-		report.kept = current.entries
-			.filter((entry) => desiredMsgids.has(entry.msgid))
-			.map((entry) => entry.msgid);
-		report.dropped = current.entries
-			.filter((entry) => !desiredMsgids.has(entry.msgid))
-			.map((entry) => entry.msgid);
-		report.added = desired.map((entry) => entry.msgid).filter((msgid) => !recorded.has(msgid));
+		const updated = rebuildEntries(current.entries, msgids, report);
 
 		if (dryRun) return;
-		const updated: PoEntry[] = desired.map((entry) => {
-			const kept = recorded.get(entry.msgid);
-			return {
-				msgid: entry.msgid,
-				msgstr: kept?.msgstr ?? "",
-				comments: kept?.comments ?? [],
-			};
-		});
 		fs.writeFileSync(file, PoFile.serialize({ ...current, entries: updated }), "utf-8");
 	} catch (error) {
 		if (error instanceof LocaleMaintenanceError) throw error;
@@ -370,6 +366,81 @@ function syncLocaleFile(
 	}
 }
 
+/** The exact machine-countable migration comment (§3.8). */
+const MIGRATION_COMMENT = "# msgid updated automatically: emphasis markers added";
+
+/**
+ * Rewrites the recorded entries in page reading order, filling the report
+ * lists (kept, dropped, added, migrated) and returning the exact entries the
+ * rewrite WOULD put on file — dry runs run this too, they only skip the
+ * write.
+ */
+function rebuildEntries(
+	current: PoEntry[],
+	msgids: BlockMsgid[],
+	report: LocaleFileReport,
+): PoEntry[] {
+	const recorded = new Map(current.map((entry) => [entry.msgid, entry]));
+	const desiredMsgids = new Set(msgids.map((extracted) => extracted.msgid));
+	report.kept = current
+		.filter((entry) => desiredMsgids.has(entry.msgid))
+		.map((entry) => entry.msgid);
+	report.dropped = current
+		.filter((entry) => !desiredMsgids.has(entry.msgid))
+		.map((entry) => entry.msgid);
+	report.added = msgids.map((extracted) => extracted.msgid).filter((msgid) => !recorded.has(msgid));
+
+	const updated: PoEntry[] = [];
+	for (const extracted of msgids) {
+		const kept = recorded.get(extracted.msgid);
+		if (kept !== undefined) {
+			updated.push({
+				msgid: extracted.msgid,
+				msgstr: kept.msgstr,
+				comments: kept.comments ?? [],
+			});
+			continue;
+		}
+		const migrated = migrateLegacyEntry(extracted, recorded);
+		if (migrated !== null) {
+			report.migrated.push({
+				from: migrated.from,
+				to: extracted.msgid,
+				msgstr: migrated.entry.msgstr,
+			});
+			updated.push(migrated.entry);
+			continue;
+		}
+		updated.push({ msgid: extracted.msgid, msgstr: "", comments: [] });
+	}
+	return updated;
+}
+
+/**
+ * The §3.8 migration, gated on the `kind` tag: only a `markers` msgid that
+ * actually carries tokens derives from a legacy flat entry, and only a legacy
+ * entry WITH a translation has something to carry (an empty msgstr would
+ * only add comment noise). The legacy entry is copied, never consumed: exact
+ * hits keep their own entries untouched.
+ */
+function migrateLegacyEntry(
+	extracted: BlockMsgid,
+	recorded: Map<string, PoEntry>,
+): { from: string; entry: PoEntry } | null {
+	if (extracted.kind !== "markers") return null;
+	const legacyMsgid = stripTokens(extracted.msgid);
+	if (legacyMsgid === extracted.msgid) return null;
+	const legacy = recorded.get(legacyMsgid);
+	if (legacy === undefined || legacy.msgstr === "") return null;
+	return {
+		from: legacyMsgid,
+		entry: {
+			msgid: extracted.msgid,
+			msgstr: legacy.msgstr,
+			comments: [...(legacy.comments ?? []), MIGRATION_COMMENT],
+		},
+	};
+}
 /**
  * Deletes exactly the locale files of pages no longer part of the content
  * (Rule 7, with the round 4 prune scope settled from the TK-45 reserves):
