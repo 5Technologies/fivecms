@@ -8,6 +8,25 @@ bump semver on their own (frozen contract, slice 3). Current version: **26.2.1**
 
 ## [26.2.1] — 2026-12-13
 
+### Ops prerequisites — emphasis-chain phase 2 (2026-12-17, TK-97)
+
+#### Added
+
+- `FIVECMS_LOCALES_ROOT`: explicit configuration of the runtime locales-tree root, resolved
+  by the single `localesRoot()` seam every locale access already uses (maintenance, reads,
+  editing writes). Unset or blank: the historical `<content root>/../locales` resolution,
+  byte-identical, zero observable change. README "Locale persistence at deployment"
+  documents the persistence convention (live `.po` trees belong on a persistent data root,
+  not in the build-rewritten `dist/data` artifact).
+- `dryRun` option on `maintainLocaleFiles` (the maintenance pass itself — never a fork of
+  its logic): computes and reports every decision, performs zero writes, and returns the
+  per-file outcomes (created / unchanged / updated / deleted; msgids migrated, dropped,
+  added, kept) plus the counters `migrated N across F file(s)` and `would-drop M`. The
+  `migrated` list is the seam the phase-2 msgid migration plugs into; it stays empty today.
+- `scripts/maintain-locales-dry-run.mjs`: ops CLI over that same seam —
+  `node scripts/maintain-locales-dry-run.mjs --locales <copy> --content <copy>`,
+  never writes, exits 0 even with drops. Design: TK-97 doc "danny-data-root-dry-run".
+
 ### CI — emphasis-chain wiring (2026-12-17, TK-96)
 
 #### Added

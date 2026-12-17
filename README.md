@@ -178,19 +178,66 @@ local `.env` file: copy the documented sample and edit it.
 cp .env.example .env
 ```
 
-| Variable                | Required | Meaning                                                                                                                                                                                |
-| ----------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FIVECMS_LOCALES`       | no       | Comma-separated locale codes served by the site (e.g. `en,fr,cs`). The first declared locale is the default. Unset: no locale is configured and content queries serve the source text. |
-| `FIVECMS_EDITING_TOKEN` | no       | Secret exposing the `updateTranslation` mutation. Unset or empty: the mutation is not in the schema at all. Set: requests must present it in the `x-editing-token` header.             |
+| Variable                | Required | Meaning                                                                                                                                                                                                                     |
+| ----------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FIVECMS_LOCALES`       | no       | Comma-separated locale codes served by the site (e.g. `en,fr,cs`). The first declared locale is the default. Unset: no locale is configured and content queries serve the source text.                                      |
+| `FIVECMS_LOCALES_ROOT`  | no       | Explicit root of the runtime locales tree (the maintained `.po` files). Unset or blank: the default `<content root>/../locales`, byte-identical to the historical resolution. See "Locale persistence at deployment" below. |
+| `FIVECMS_EDITING_TOKEN` | no       | Secret exposing the `updateTranslation` mutation. Unset or empty: the mutation is not in the schema at all. Set: requests must present it in the `x-editing-token` header.                                                  |
 
 Reading precedence for a content query: explicit `locale` argument, then the
 request's `Accept-Language` header matched against the configured locales,
 then the default (first) locale.
 
-`.env` is git-ignored — keep it that way. Both variables are captured once at
-startup, when the GraphQL schema is built, so a change only applies after a
-restart. Values already exported in the real environment take precedence over
-the file (CI and deployments keep the last word).
+`.env` is git-ignored — keep it that way. `FIVECMS_LOCALES` and
+`FIVECMS_EDITING_TOKEN` are captured once at startup, when the GraphQL schema
+is built, so a change only applies after a restart. `FIVECMS_LOCALES_ROOT` is
+read at every locale resolution, so it takes effect immediately. Values
+already exported in the real environment take precedence over the file (CI
+and deployments keep the last word).
+
+### Locale persistence at deployment
+
+Where the live `.po` tree lives, who rewrites it, and when:
+
+- **Resolution.** Every locale-file access — startup maintenance, translated
+  reads and editing writes — resolves the tree root through the single
+  function `localesRoot()` (`src/lib/utils/contentTranslations.ts`):
+  `FIVECMS_LOCALES_ROOT` when set (absolute, or relative to the working
+  directory), otherwise the default `<content root>/../locales`. Unset:
+  byte-identical to the historical resolution, zero observable change.
+- **Default layout at deployment.** `npm run build` copies `src/data` into
+  the gitignored `dist/data` artifact; `node dist/index.js` therefore
+  maintains `dist/data/content` and `dist/data/locales`. `npm run dev` works
+  directly on `src/data`.
+- **Rewrites.** The startup maintenance pass
+  (`runStartupLocaleMaintenance`) brings the locale tree in step with the
+  content at EVERY start: new page strings are added, page-removed strings
+  lose their whole entry, and locale files of removed pages are deleted.
+  Hand-typed msgstr and the `#` comments of kept entries survive; the
+  `updateTranslation` mutation (editing gate) also writes.
+- **Persistence convention.** `dist/` is a build artifact: every
+  `npm run build` re-seeds `dist/data` from the empty `src/data` samples,
+  and maintenance churns the tree's mtimes at each start (content-based
+  backups only). A deployment that carries real translations must therefore
+  NOT rely on `dist/data/locales`: point `FIVECMS_LOCALES_ROOT` at a
+  persistent directory on the deployment's data volume, and back that tree
+  up (a plain `cp -a` snapshot) before any migration or major deploy.
+- **Pre-migration review.** Any change that rewrites msgids must be reviewed
+  on a SNAPSHOT of the live locales tree first, through the dry-run CLI — it
+  runs the exact maintenance logic but never writes, never creates, never
+  deletes:
+
+  ```bash
+  FIVECMS_LOCALES=en,fr \
+    node scripts/maintain-locales-dry-run.mjs --locales <copy locales root> --content <copy content root>
+  ```
+
+  It prints the per-file decisions (created / unchanged / updated / deleted,
+  with the msgids that would be migrated, dropped, added or kept) and the
+  final counters (`migrated N across F file(s)`, `would-drop M`); exit is 0
+  even when entries would drop. Today nothing migrates (the msgid
+  computation is still flat): `migrated 0 across 0 file(s)` is the pinned
+  baseline the emphasis-markers migration must move.
 
 ### Example of queries
 
