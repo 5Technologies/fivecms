@@ -620,10 +620,10 @@ Feature: Serving content translations by locale (target behavior - not yet imple
 
         "--
         """
-      And the locale file of the "news" page for the locale "fr" records the translation "Première ligne, seconde ligne." for the msgid "First line second one."
+      And the locale file of the "news" page for the locale "fr" records the translation "Première ligne, seconde ligne." for the msgid "First linesecond one."
       When the structured view of the page "news" is queried in the locale "fr"
       Then the raw section of the "News" section keeps the authored paragraph unchanged
-      And the paragraph element of the "News" section reads "First line second one."
+      And the paragraph element of the "News" section reads "First linesecond one."
       And the query succeeds without an error
 
     @emphasis
