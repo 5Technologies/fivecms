@@ -308,6 +308,9 @@ function listStrings(list: List): BlockMsgid[] {
  * whole migration is gated on the `kind` tag, never on msgid bytes (§3.3).
  * Every migration is reported in `report.migrated`, in dry runs included —
  * the ops dry-run contract of TK-97, with no CLI change.
+ *
+ * §5: a rewritten file is delivered by write-temp-then-rename, never by
+ * truncating the live file in place.
  */
 function syncLocaleFile(
 	localesRoot: string,
@@ -338,11 +341,7 @@ function syncLocaleFile(
 			report.added = msgids.map((extracted) => extracted.msgid);
 			if (dryRun) return;
 			fs.mkdirSync(path.dirname(file), { recursive: true });
-			fs.writeFileSync(
-				file,
-				PoFile.serialize({ headerComments: [], entries: desired }),
-				"utf-8",
-			);
+			writeLocaleFileAtomically(file, PoFile.serialize({ headerComments: [], entries: desired }));
 			return;
 		}
 
@@ -356,7 +355,7 @@ function syncLocaleFile(
 		const updated = rebuildEntries(current.entries, msgids, report);
 
 		if (dryRun) return;
-		fs.writeFileSync(file, PoFile.serialize({ ...current, entries: updated }), "utf-8");
+		writeLocaleFileAtomically(file, PoFile.serialize({ ...current, entries: updated }));
 	} catch (error) {
 		if (error instanceof LocaleMaintenanceError) throw error;
 		throw new LocaleMaintenanceError(
@@ -441,6 +440,28 @@ function migrateLegacyEntry(
 		},
 	};
 }
+
+/**
+ * §5 atomicity: the content lands on a sibling temp file first, then a
+ * rename delivers it in one step. A crash mid-write can never leave the
+ * CEO's locale file truncated; the temp file is cleaned up when the
+ * write or the rename itself fails.
+ */
+function writeLocaleFileAtomically(file: string, content: string): void {
+	const temp = path.join(path.dirname(file), `.${path.basename(file)}.tmp`);
+	try {
+		fs.writeFileSync(temp, content, "utf-8");
+		fs.renameSync(temp, file);
+	} catch (error) {
+		try {
+			fs.rmSync(temp, { force: true });
+		} catch {
+			// Best effort: a leftover temp file is never a locale file.
+		}
+		throw error;
+	}
+}
+
 /**
  * Deletes exactly the locale files of pages no longer part of the content
  * (Rule 7, with the round 4 prune scope settled from the TK-45 reserves):
