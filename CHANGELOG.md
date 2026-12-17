@@ -8,6 +8,19 @@ bump semver on their own (frozen contract, slice 3). Current version: **26.2.1**
 
 ## [26.2.1] — 2026-12-13
 
+### CI — emphasis-chain wiring (2026-12-17, TK-96)
+
+#### Added
+
+- CI jobs `BDD @coherence` (gating), `BDD @emphasis (observatory)` (non-gating `continue-on-error`
+  until the phase-4 merge deletes that line) and `Spec lock guard (sha256)`
+  (`scripts/lock-guard.mjs` + `scripts/emphasis-lock-manifest.json` pin the frozen @coherence
+  scenario blocks, the two step files, `cucumber.json` and both `.feature` files of the
+  emphasis-markers chain at manifest head `e16d3c6`).
+- `Verify` now type-checks `features/step_definitions/*.steps.ts` explicitly with strict
+  nodenext settings (O3 gap: `tsconfig.json` covers only `src`). Design and arming procedure:
+  TK-96 doc "chris-ci-wiring-emphasis".
+
 ### Docs — environment hygiene (2026-12-15)
 
 #### Added

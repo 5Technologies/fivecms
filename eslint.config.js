@@ -14,6 +14,9 @@ export default tseslint.config(
 			"features/**",
 			"docs/**",
 			"tmp/**",
+			// Plain-Node CI utilities (scripts/lock-guard.mjs): they run outside
+			// the tsconfig project, so type-aware linting cannot parse them.
+			"scripts/**",
 		],
 	},
 	eslint.configs.recommended,

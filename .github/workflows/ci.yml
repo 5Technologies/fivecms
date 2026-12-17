@@ -65,6 +65,13 @@ jobs:
       - name: Type check
         run: npm run type-check
 
+      # O3 (TK-96): tsconfig.json covers only src, so the two feature step
+      # files are type-checked explicitly with the pinned command. The glob
+      # keeps the emphasis step definitions in scope from the merge that
+      # brings the spec cluster, without breaking earlier pushes.
+      - name: Type check feature step definitions
+        run: npx tsc --noEmit --strict --esModuleInterop --module nodenext --moduleResolution nodenext features/step_definitions/*.steps.ts
+
       # L6 (TK-18 audit): @vitest/coverage-v8 is used here, not left installed-but-idle.
       - name: Unit tests (with coverage)
         run: npm run test:run -- --coverage
@@ -96,3 +103,84 @@ jobs:
       # until the upstream major is planned as app work.
       - name: npm audit (production)
         run: npm audit --omit=dev --audit-level=critical
+
+  # Emphasis-markers chain wiring (TK-96, TK-85 §5 + O3). Per-profile BDD jobs:
+  # the two cucumber profiles NEVER run in one process (two step phrases are
+  # verbatim-duplicated across the step files, O3) — separate jobs keep them
+  # separate. Full design and arming procedure: TK-96 doc
+  # "chris-ci-wiring-emphasis".
+
+  bdd-coherence:
+    name: BDD @coherence
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Frozen Slice-3 coherence scenarios: green today and under every phase
+      # of the chain; this job gates staging from day one.
+      - name: BDD @coherence profile
+        run: npm run test:bdd
+
+  bdd-emphasis:
+    name: BDD @emphasis (observatory)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Non-gating observatory (TK-96 ruling): 22 of the 30 emphasis scenarios
+      # are capability red by design until phase 4 lands, so this must NOT gate
+      # staging before then. It reports the 22R/8G/0U split from the merge that
+      # brings the emphasis profile onward; on checkouts without the profile it
+      # is a clean no-op.
+      # ARMING AT PHASE 4 (one-line diff): delete the "continue-on-error: true"
+      # line below in the phase-4 merge; that makes this job gate staging.
+      - name: BDD @emphasis profile (non-gating until phase 4)
+        continue-on-error: true
+        run: |
+          if node -e 'const p = require("./cucumber.json"); process.exit(p.emphasis ? 0 : 1)'; then
+            node --import tsx node_modules/@cucumber/cucumber/bin/cucumber.js --profile emphasis
+          else
+            echo "::notice title=@emphasis not armed::the emphasis profile is not on this checkout yet; it arrives with the spec-cluster merge"
+          fi
+
+  lock-guard:
+    name: Spec lock guard (sha256)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+
+      # Fails if any ACTIVE lock of scripts/emphasis-lock-manifest.json drifts:
+      # the five frozen @coherence scenario blocks (tag line through last step
+      # line, verbatim lines joined with \n, no trailing newline) and the frozen
+      # step/profile/.feature files. Plain Node, no dependencies, no install.
+      - name: Verify emphasis-chain locks
+        run: node scripts/lock-guard.mjs

@@ -1,0 +1,62 @@
+{
+	"description": "Byte-frozen lock manifest of the emphasis-markers chain (TK-85 contract, TK-94/TK-95 manifests). Verified by scripts/lock-guard.mjs in CI. Entries with active=false are armed by flipping the flag to true in the very merge that brings the spec cluster onto this branch.",
+	"manifestHead": "e16d3c65e758db72a10bf5ee19d87e3a781610da",
+	"extractionRule": "Each @coherence block spans its scenario tag line through the last line of its last step inclusive; block lines are joined verbatim with \\n and hashed with no trailing newline. Whole files are hashed as-is (raw bytes).",
+	"coherenceBlocks": {
+		"file": "features/content-translations.feature",
+		"expectedCount": 5,
+		"blocks": [
+			{
+				"label": "@coherence block 1 (Scenario: The raw section and the elements of a section tell the same story)",
+				"sha256": "b910fbd970a9c1f990ff6c8eb4d12db1e0ff79fd56e7c1364783104b105ab7d0"
+			},
+			{
+				"label": "@coherence block 2 (Scenario: A translation is replaced where it is content, nowhere else)",
+				"sha256": "19b97391cdfb4bf6ad83188af478da226ef35ff92c346b9113b3c96b4f575209"
+			},
+			{
+				"label": "@coherence block 3 (Scenario: A string recorded for one section is not rewritten in another section's raw section)",
+				"sha256": "c08f0146136891c4e40311388c4dcf8703344f87feedbb39d9dd95fe0695c9c4"
+			},
+			{
+				"label": "@coherence block 4 (Scenario: A msgstr holding markdown characters arrives escaped, never injected as syntax)",
+				"sha256": "e60848de36c27a31de9a63088754306845da25eb72bcf2f8a000fe281e411d64"
+			},
+			{
+				"label": "@coherence block 5 (Scenario: A section's raw section keeps untranslated strings in the source language)",
+				"sha256": "8e298f8d45c4ae7f2fb87d3a63b69a26bd17d50008637128a515f99434cf1797"
+			}
+		]
+	},
+	"files": [
+		{
+			"path": "features/step_definitions/content-translations.coherence.steps.ts",
+			"sha256": "5cab1316f19ca396cc5e50d6ecec8fe7f3222f079a3405cac4414aa75a5ab828",
+			"active": true
+		},
+		{
+			"path": "features/step_definitions/content-translations.emphasis.steps.ts",
+			"sha256": "ca12198bb39f89e0d0c663c54ca03b70f3f188c2c33bf7621c7537176dbd5768",
+			"active": false,
+			"armNote": "Flip active=true in the merge that first brings this file (the spec cluster, on Danny's phase 1 merge)."
+		},
+		{
+			"path": "cucumber.json",
+			"sha256": "3934a8a40751c78011bd85d451d625d3d72fba2e1c62b8dc41398e25bfdf2c6e",
+			"active": false,
+			"armNote": "Flip active=true in the merge that adds the emphasis profile to this file (the spec cluster)."
+		},
+		{
+			"path": "features/locale-files-maintenance.feature",
+			"sha256": "bae02901a4260e541328a4d392632965265eca8d8f5e3e29fef7c720b07064da",
+			"active": false,
+			"armNote": "Flip active=true in the merge that brings the D1/D2/O1-amended version (the spec cluster)."
+		},
+		{
+			"path": "features/content-translations.feature",
+			"sha256": "0fcbbede47021bc7662ee34e5cf67c97736159114f29be6fafc8c07e86f05714",
+			"active": false,
+			"armNote": "Post-O4 value at manifestHead; replaces 20776a9f910bd3279945a6eedbfe50fad7ddd09ab092d09a54b6c67e75950e0e. Flip active=true in the merge that brings the amended @emphasis cluster (the spec cluster). Its five @coherence blocks are guarded by coherenceBlocks above even while this entry is pending."
+		}
+	]
+}
