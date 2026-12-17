@@ -50,14 +50,20 @@ let mdast: RootContent[] = [];
 const mockedComponentA: FiveMarkdown = {
 	ComponentName: "ComponentA",
 	rawSection: "# Heading 1\n\nComponentA content.",
-	elements: [{ heading: { level: 1, text: "Heading 1" } }, { paragraph: "ComponentA content." }],
+	elements: [
+		{ heading: { level: 1, text: "Heading 1", marks: [] } },
+		{ paragraph: "ComponentA content.", marks: [] },
+	],
 };
 
 const mockedComponentB: FiveMarkdown = {
 	ComponentName: "ComponentB",
 	rawSection:
 		"## Heading 2\n\nComponentB content.\n\n***\n\n### Heading 3 card 1\n\nCard 1 content.\n\n***\n\n### Heading 3 card 2\n\nCard 2 content.",
-	elements: [{ heading: { level: 2, text: "Heading 2" } }, { paragraph: "ComponentB content." }],
+	elements: [
+		{ heading: { level: 2, text: "Heading 2", marks: [] } },
+		{ paragraph: "ComponentB content.", marks: [] },
+	],
 	children: [
 		{
 			ComponentName: "GenericComponent",
@@ -67,9 +73,10 @@ const mockedComponentB: FiveMarkdown = {
 					heading: {
 						level: 3,
 						text: "Heading 3 card 1",
+						marks: [],
 					},
 				},
-				{ paragraph: "Card 1 content." },
+				{ paragraph: "Card 1 content.", marks: [] },
 			],
 		},
 		{
@@ -80,9 +87,10 @@ const mockedComponentB: FiveMarkdown = {
 					heading: {
 						level: 3,
 						text: "Heading 3 card 2",
+						marks: [],
 					},
 				},
-				{ paragraph: "Card 2 content." },
+				{ paragraph: "Card 2 content.", marks: [] },
 			],
 		},
 	],
