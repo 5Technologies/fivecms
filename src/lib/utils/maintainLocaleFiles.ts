@@ -38,7 +38,7 @@ import { unified } from "unified";
 import { List, RootContent } from "mdast";
 import { PoEntry, PoFile } from "./poFile.js";
 import { LocaleMaintenanceError, LocaleMaintenanceErrorCode } from "./localeMaintenanceError.js";
-import { nodeText } from "./mdastText.js";
+import { blockMsgid, type BlockMsgid } from "./mdastMsgid.js";
 import { isComponentMarker } from "./componentMarkers.js";
 
 export type LocaleMaintenanceInput = {
@@ -140,7 +140,7 @@ const markdownProcessor = unified().use(remarkParse);
  */
 type Page = {
 	pageKey: string;
-	strings: string[];
+	msgids: BlockMsgid[];
 };
 
 /**
@@ -177,7 +177,7 @@ export function maintainLocaleFiles(input: LocaleMaintenanceInput): LocaleMainte
 	const pages = crawlPages(contentRoot);
 	for (const page of pages) {
 		for (const locale of locales) {
-			syncLocaleFile(localesRoot, page.pageKey, locale, page.strings, dryRun, files);
+			syncLocaleFile(localesRoot, page.pageKey, locale, page.msgids, dryRun, files);
 		}
 	}
 	pruneRemovedPages(localesRoot, pages, dryRun, files);
@@ -225,7 +225,7 @@ function crawlPages(contentRoot: string): Page[] {
 				LocaleMaintenanceErrorCode.PAGE_LOCALE_IO_FAILED,
 			);
 		}
-		pages.push({ pageKey, strings: extractSourceStrings(rawMarkdown) });
+		pages.push({ pageKey, msgids: extractSourceStrings(rawMarkdown) });
 	}
 
 	return pages;
@@ -238,50 +238,51 @@ function crawlPages(contentRoot: string): Page[] {
  * empty blocks and strings repeated on the page contribute nothing new: a
  * repeated string is recorded once, at its first position.
  */
-function extractSourceStrings(rawMarkdown: string): string[] {
+function extractSourceStrings(rawMarkdown: string): BlockMsgid[] {
 	// gray-matter strips the YAML frontmatter: it configures the page, it is
 	// not content presented on it, so it is never a msgid.
 	const body = matter(rawMarkdown).content;
 	const tree = markdownProcessor.parse(body);
 
-	const strings: string[] = [];
+	const msgids: BlockMsgid[] = [];
 	const seen = new Set<string>();
 	for (const block of tree.children) {
-		for (const text of blockStrings(block)) {
-			if (seen.has(text)) continue;
-			seen.add(text);
-			strings.push(text);
+		for (const extracted of blockStrings(block)) {
+			if (seen.has(extracted.msgid)) continue;
+			seen.add(extracted.msgid);
+			msgids.push(extracted);
 		}
 	}
-	return strings;
+	return msgids;
 }
 
 /**
- * The strings one top-level block contributes: nothing for a component
- * section marker, one string per list item for a list, and one string for
- * any other presented block.
+ * The msgids one top-level block contributes: nothing for a component
+ * section marker, one msgid per list item for a list, and one msgid for
+ * any other presented block (empty blocks contribute nothing). Every msgid
+ * comes from `blockMsgid` with its kind tag: one computation site (§3.3).
  */
-function blockStrings(block: RootContent): string[] {
+function blockStrings(block: RootContent): BlockMsgid[] {
 	if (isComponentMarker(block)) return [];
 	if (block.type === "list") return listStrings(block);
-	const text = nodeText(block).trim();
-	return text === "" ? [] : [text];
+	const extracted = blockMsgid(block);
+	return extracted.msgid === "" ? [] : [extracted];
 }
 
-/** One string per list item of a list, in document order, nested lists inlined. */
-function listStrings(list: List): string[] {
-	const strings: string[] = [];
+/** One msgid per list item of a list, in document order, nested lists inlined. */
+function listStrings(list: List): BlockMsgid[] {
+	const msgids: BlockMsgid[] = [];
 	for (const item of list.children) {
 		for (const child of item.children) {
 			if (child.type === "list") {
-				strings.push(...listStrings(child));
+				msgids.push(...listStrings(child));
 				continue;
 			}
-			const text = nodeText(child).trim();
-			if (text !== "") strings.push(text);
+			const extracted = blockMsgid(child);
+			if (extracted.msgid !== "") msgids.push(extracted);
 		}
 	}
-	return strings;
+	return msgids;
 }
 
 /**
@@ -304,7 +305,7 @@ function syncLocaleFile(
 	localesRoot: string,
 	pageKey: string,
 	locale: string,
-	strings: string[],
+	msgids: BlockMsgid[],
 	dryRun: boolean,
 	files: LocaleFileReport[],
 ): void {
@@ -321,12 +322,12 @@ function syncLocaleFile(
 	};
 	files.push(report);
 
-	const desired: PoEntry[] = strings.map((msgid) => ({ msgid, msgstr: "" }));
+	const desired: PoEntry[] = msgids.map((extracted) => ({ msgid: extracted.msgid, msgstr: "" }));
 
 	try {
 		if (!fs.existsSync(file)) {
 			report.status = "created";
-			report.added = [...strings];
+			report.added = msgids.map((extracted) => extracted.msgid);
 			if (dryRun) return;
 			fs.mkdirSync(path.dirname(file), { recursive: true });
 			fs.writeFileSync(file, PoFile.serialize({ headerComments: [], entries: desired }), "utf-8");
