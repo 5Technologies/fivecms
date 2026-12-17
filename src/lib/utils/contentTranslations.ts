@@ -45,8 +45,23 @@ const EMPTY_CATALOG: TranslationCatalog = new Map();
 /** Memoized catalog per locale file, revalidated against the file stat. */
 const catalogCache = new Map<string, { statKey: string; catalog: TranslationCatalog }>();
 
-/** The locales root, derived from the content root exactly as src/index.ts. */
+/**
+ * The locales root, the single data-root seam of the whole runtime (startup
+ * maintenance, translated reads and the editing writes all resolve through
+ * this function - DRY, one source of truth for where `.po` files live).
+ *
+ * Default (variable unset or blank): derived from the content root exactly as
+ * src/index.ts has always done - byte-identical resolution, zero observable
+ * change. Deployment override: `FIVECMS_LOCALES_ROOT`, an explicit path to
+ * the runtime locale tree (relative values resolve against the process
+ * working directory). This is the persistence seam that keeps the live `.po`
+ * tree out of the gitignored, build-rewritten `dist/data` artifact; the
+ * convention is documented in the README ("Locale persistence at
+ * deployment") and in the TK-97 design doc "danny-data-root-dry-run".
+ */
 export function localesRoot(): string {
+	const configured = process.env.FIVECMS_LOCALES_ROOT?.trim();
+	if (configured !== undefined && configured !== "") return path.resolve(configured);
 	return path.resolve(getContentsClass.CONTENT_PATH, "..", "locales");
 }
 

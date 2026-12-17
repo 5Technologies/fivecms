@@ -56,7 +56,70 @@ export type LocaleMaintenanceInput = {
 	 * implementation choice deliberately not specified by the feature.
 	 */
 	locales: string[];
+	/**
+	 * Dry run (TK-97 ops prerequisite, chain contract "roundtable-synthesis"
+	 * §5): the pass runs the SAME decision logic and returns the full report
+	 * of what it would do, but never writes, creates or deletes a single byte
+	 * (no mkdir, no rename, no remove). This option is THE seam the phase-2
+	 * msgid migration will branch into - the maintenance logic is never forked
+	 * (DRY); see the design doc "danny-data-root-dry-run" on TK-97.
+	 */
+	dryRun?: boolean;
 };
+
+/** How the pass left (in a dry run: would leave) one locale file. */
+export type LocaleFileReportStatus = "created" | "unchanged" | "updated" | "deleted";
+
+/**
+ * One msgid migration the phase-2 emphasis-markers work would perform: the
+ * legacy flat msgid rewritten into the derived markers msgid, msgstr copied
+ * along (never consumed) and the machine-countable comment appended on the
+ * derived entry only (contract §3.8). Empty while the msgid computation is
+ * flat - the pinned current behavior of the dry run (TK-97).
+ */
+export type MsgidMigrationReport = {
+	/** The legacy flat msgid currently on disk. */
+	from: string;
+	/** The derived markers msgid it would become (§3.3 `kind: markers`). */
+	to: string;
+	/** The msgstr copied onto the derived entry, hand-typed translations included. */
+	msgstr: string;
+};
+
+/** What the pass did - or WOULD have done, in a dry run - to one locale file. */
+export type LocaleFileReport = {
+	file: string;
+	pageKey: string;
+	locale: string;
+	status: LocaleFileReportStatus;
+	/** msgids the pass introduces (new page strings; the whole file when created). */
+	added: string[];
+	/** Entries removed with their whole msgid: page-removed strings (Rule 6) and §3.9 orphans. */
+	dropped: string[];
+	/** Entries the pass keeps (msgids present both before and after). */
+	kept: string[];
+	/** Phase-2 seam: flat -> markers msgid migrations, see {@link MsgidMigrationReport}. */
+	migrated: MsgidMigrationReport[];
+};
+
+/** The report of one maintenance pass: per-file outcomes plus final counters. */
+export type LocaleMaintenanceReport = {
+	dryRun: boolean;
+	files: LocaleFileReport[];
+	/** Total msgid migrations; 0 while the msgid computation stays flat (TK-97 pin). */
+	migratedCount: number;
+	/** Files carrying at least one migration. */
+	migratedFileCount: number;
+	/** Entries dropped with their whole msgid, §3.9 orphan asymmetry included. */
+	droppedCount: number;
+};
+
+/**
+ * Feature flag the ops CLI (`scripts/maintain-locales-dry-run.mjs`) checks
+ * before trusting a build with `dryRun`: an older module silently ignores
+ * unknown options, and a "dry run" that writes would be the monkey's paw.
+ */
+export const LOCALE_MAINTENANCE_DRY_RUN_SUPPORTED = true;
 
 /** The file every content page directory is named after. */
 const PAGE_FILE = "page.md";
@@ -85,14 +148,18 @@ type Page = {
  * content tree, bring every page x configured locale file in step with its
  * page, then delete the locale files of pages no longer part of the content.
  *
- * @param input - The {@link LocaleMaintenanceInput} seam contract (unchanged).
+ * @param input - The {@link LocaleMaintenanceInput} seam contract, plus the
+ *        optional `dryRun` flag (zero writes, full report - see the type).
+ *
+ * @returns {LocaleMaintenanceReport} What the pass did to each locale file,
+ *          with the final counters (same report shape in both modes).
  *
  * @throws {LocaleMaintenanceError} when a root is unusable, a configured
  *         locale name cannot be used as a file name, or a page's locale file
  *         cannot be read or written.
  */
-export function maintainLocaleFiles(input: LocaleMaintenanceInput): void {
-	const { contentRoot, localesRoot, locales } = input;
+export function maintainLocaleFiles(input: LocaleMaintenanceInput): LocaleMaintenanceReport {
+	const { contentRoot, localesRoot, locales, dryRun = false } = input;
 
 	assertDirectoryUsable(contentRoot, LocaleMaintenanceErrorCode.CONTENT_ROOT_UNUSABLE);
 	assertDirectoryUsable(localesRoot, LocaleMaintenanceErrorCode.LOCALES_ROOT_UNUSABLE);
@@ -106,13 +173,19 @@ export function maintainLocaleFiles(input: LocaleMaintenanceInput): void {
 		}
 	}
 
+	const files: LocaleFileReport[] = [];
 	const pages = crawlPages(contentRoot);
 	for (const page of pages) {
 		for (const locale of locales) {
-			syncLocaleFile(localesRoot, page.pageKey, locale, page.strings);
+			syncLocaleFile(localesRoot, page.pageKey, locale, page.strings, dryRun, files);
 		}
 	}
-	pruneRemovedPages(localesRoot, pages);
+	pruneRemovedPages(localesRoot, pages, dryRun, files);
+
+	const migratedCount = files.reduce((total, file) => total + file.migrated.length, 0);
+	const migratedFileCount = files.filter((file) => file.migrated.length > 0).length;
+	const droppedCount = files.reduce((total, file) => total + file.dropped.length, 0);
+	return { dryRun, files, migratedCount, migratedFileCount, droppedCount };
 }
 
 /** Throws `code` unless `dir` exists and is a directory. */
@@ -221,27 +294,63 @@ function listStrings(list: List): string[] {
  *   comments, page strings that were missing inserted with an empty msgstr,
  *   page-removed strings dropped with their whole entry (Rules 4 and 6, and
  *   the round 4 Rule "rewriting a locale file preserves its comments").
+ *
+ * `dryRun` runs every computation above and records the outcome into `files`
+ * (added / dropped / kept / migrated msgids) but performs NO write: the
+ * phase-2 msgid migration will hook into this same `updated` path (contract
+ * §3.8), filling `report.migrated` without touching the CLI (TK-97).
  */
 function syncLocaleFile(
 	localesRoot: string,
 	pageKey: string,
 	locale: string,
 	strings: string[],
+	dryRun: boolean,
+	files: LocaleFileReport[],
 ): void {
 	const file = localeFilePath(localesRoot, pageKey, locale);
+	const report: LocaleFileReport = {
+		file,
+		pageKey,
+		locale,
+		status: "unchanged",
+		added: [],
+		dropped: [],
+		kept: [],
+		migrated: [],
+	};
+	files.push(report);
+
 	const desired: PoEntry[] = strings.map((msgid) => ({ msgid, msgstr: "" }));
 
 	try {
 		if (!fs.existsSync(file)) {
+			report.status = "created";
+			report.added = [...strings];
+			if (dryRun) return;
 			fs.mkdirSync(path.dirname(file), { recursive: true });
 			fs.writeFileSync(file, PoFile.serialize({ headerComments: [], entries: desired }), "utf-8");
 			return;
 		}
 
 		const current = PoFile.parse(fs.readFileSync(file, "utf-8"));
-		if (sameEntries(current.entries, desired)) return;
+		if (sameEntries(current.entries, desired)) {
+			report.kept = current.entries.map((entry) => entry.msgid);
+			return;
+		}
 
+		report.status = "updated";
 		const recorded = new Map(current.entries.map((entry) => [entry.msgid, entry]));
+		const desiredMsgids = new Set(desired.map((entry) => entry.msgid));
+		report.kept = current.entries
+			.filter((entry) => desiredMsgids.has(entry.msgid))
+			.map((entry) => entry.msgid);
+		report.dropped = current.entries
+			.filter((entry) => !desiredMsgids.has(entry.msgid))
+			.map((entry) => entry.msgid);
+		report.added = desired.map((entry) => entry.msgid).filter((msgid) => !recorded.has(msgid));
+
+		if (dryRun) return;
 		const updated: PoEntry[] = desired.map((entry) => {
 			const kept = recorded.get(entry.msgid);
 			return {
@@ -271,13 +380,18 @@ function syncLocaleFile(
  * of pages still in the content are never touched here - in particular, a
  * locale withdrawn from the configuration keeps its files.
  */
-function pruneRemovedPages(localesRoot: string, pages: Page[]): void {
+function pruneRemovedPages(
+	localesRoot: string,
+	pages: Page[],
+	dryRun: boolean,
+	files: LocaleFileReport[],
+): void {
 	const keptPageKeys = new Set(pages.map((page) => page.pageKey));
 
 	if (!keptPageKeys.has(HOME_PAGE_KEY)) {
 		for (const entry of listTreeEntries(localesRoot)) {
 			if (entry.includes("/")) continue;
-			removeLocaleFile(path.join(localesRoot, entry));
+			removeLocaleFile(path.join(localesRoot, entry), HOME_PAGE_KEY, dryRun, files);
 		}
 	}
 
@@ -290,15 +404,52 @@ function pruneRemovedPages(localesRoot: string, pages: Page[]): void {
 		const absolute = path.join(localesRoot, dir);
 		if (!fs.existsSync(absolute)) continue;
 		if (keptPageKeys.has(dir)) continue;
-		for (const name of fs.readdirSync(absolute)) removeLocaleFile(path.join(absolute, name));
-		if (fs.readdirSync(absolute).length === 0) fs.rmSync(absolute, { recursive: true });
+		for (const name of fs.readdirSync(absolute)) {
+			removeLocaleFile(path.join(absolute, name), dir, dryRun, files);
+		}
+		if (!dryRun && fs.readdirSync(absolute).length === 0) {
+			fs.rmSync(absolute, { recursive: true });
+		}
 	}
 }
 
-/** Removes a single `*.po` file from the locales tree; anything else is left alone. */
-function removeLocaleFile(absoluteFile: string): void {
+/**
+ * Reports and removes a single `*.po` file of a pruned page; anything else is
+ * left alone. In a dry run the file is only reported, never removed: its
+ * entries count as dropped (Rule 7 - a page gone from the content loses its
+ * whole files, translations included).
+ */
+function removeLocaleFile(
+	absoluteFile: string,
+	pageKey: string,
+	dryRun: boolean,
+	files: LocaleFileReport[],
+): void {
 	if (!absoluteFile.endsWith(".po")) return;
-	fs.rmSync(absoluteFile, { force: true });
+
+	const locale = path.basename(absoluteFile, ".po");
+	let dropped: string[] = [];
+	if (dryRun) {
+		try {
+			dropped = PoFile.parse(fs.readFileSync(absoluteFile, "utf-8")).entries.map(
+				(entry) => entry.msgid,
+			);
+		} catch {
+			// Unreadable file: nothing to report, the removal itself was never fatal.
+		}
+	}
+	files.push({
+		file: absoluteFile,
+		pageKey,
+		locale,
+		status: "deleted",
+		added: [],
+		dropped,
+		kept: [],
+		migrated: [],
+	});
+
+	if (!dryRun) fs.rmSync(absoluteFile, { force: true });
 }
 
 /**
