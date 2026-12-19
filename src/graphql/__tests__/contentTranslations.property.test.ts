@@ -507,13 +507,35 @@ function markedDiskCatalog(sections: MarkedSectionSpec[]): Map<string, string> {
 	return entries;
 }
 
-/** The flat text a marked block must serve in both views. */
-function expectedMarkedFlat(block: MarkedBlockSpec): string {
-	const spec = MARKED_BLOCKS[block.block];
-	if (block.decision === "translated" && block.family !== "malformed") {
-		return block.msgstr.replace(/\{\/?(?:em|strong)\}/g, "");
+/**
+ * The first-wins msgstr a marked block is actually served from, or undefined
+ * when it routes to the miss path. Declared revision (TK-103 §6 finding 2,
+ * TK-105): one .po entry exists per msgid — markedDiskCatalog keeps the FIRST
+ * decision per key, exactly like the plain pool's diskCatalog — and the serve
+ * is a function of the source bytes and the .po bytes, so two blocks sharing
+ * one marked msgid MUST render identically. Expectations therefore read the
+ * disk catalog's first-wins map, the same motif as expectedText uses for the
+ * plain pool. The malformed family stays pinned: a first-wins malformed
+ * msgstr is written to the .po but never enters the built catalog (§3.4), so
+ * it routes to the miss path like any other miss.
+ */
+function servedMarkedMsgstr(
+	block: MarkedBlockSpec,
+	catalog: Map<string, string>,
+): string | undefined {
+	const msgstr = catalog.get(MARKED_BLOCKS[block.block].msgid);
+	if (msgstr === undefined || msgstr === "") return undefined;
+	if (MARKED_MSGSTRS.find((entry) => entry.msgstr === msgstr)?.family === "malformed") {
+		return undefined;
 	}
-	return spec.flat;
+	return msgstr;
+}
+
+/** The flat text a marked block must serve in both views. */
+function expectedMarkedFlat(block: MarkedBlockSpec, catalog: Map<string, string>): string {
+	const served = servedMarkedMsgstr(block, catalog);
+	if (served === undefined) return MARKED_BLOCKS[block.block].flat;
+	return served.replace(/\{\/?(?:em|strong)\}/g, "");
 }
 
 /** The marked-pool fixture: same seam as withGeneratedPage, marked fixtures. */
@@ -670,6 +692,7 @@ describe("Property P1 extended (amendment) — marked blocks: both views coheren
 		await fc.assert(
 			fc.asyncProperty(markedPageArb, async (sections) => {
 				await withGeneratedMarkedPage(sections, async (fr) => {
+					const catalog = markedDiskCatalog(sections);
 					const marked = await queryParagraphMarks("facts", "fr");
 					let markedIndex = 0;
 					for (const section of sections) {
@@ -678,7 +701,7 @@ describe("Property P1 extended (amendment) — marked blocks: both views coheren
 						);
 						expect(served, `the "${section.name}" section must be served`).toBeDefined();
 						if (served === undefined) continue;
-						const expected = section.blocks.map(expectedMarkedFlat);
+						const expected = section.blocks.map((block) => expectedMarkedFlat(block, catalog));
 						expect(elementTexts(served), `"${section.name}" elements`).toEqual(expected);
 						expect(
 							rawBlockTexts(served.rawSection as string),
@@ -713,6 +736,7 @@ describe("Property P4 amended — block skeleton hard; inline changes only via v
 		await fc.assert(
 			fc.asyncProperty(markedPageArb, async (sections) => {
 				await withGeneratedMarkedPage(sections, (fr, en) => {
+					const catalog = markedDiskCatalog(sections);
 					for (const section of sections) {
 						const translated = fr.sections.find(
 							(candidate) => candidate.ComponentName === section.name,
@@ -729,11 +753,16 @@ describe("Property P4 amended — block skeleton hard; inline changes only via v
 							const block = section.blocks[index];
 							const frBlock = frBlocks[index];
 							const enBlock = enBlocks[index];
-							if (block.decision !== "translated" || block.family === "malformed") {
+							// Declared revision (TK-103 §6 finding 2): the path taken is a
+							// function of the first-wins .po entry for this block's msgid,
+							// not of this block's own spec (a divergent duplicate block is
+							// shadowed on disk — it must follow the entry actually served).
+							const served = servedMarkedMsgstr(block, catalog);
+							if (served === undefined) {
 								// Miss path: the very inline skeleton of the source survives.
 								expect(
 									inlineShape(frBlock),
-									`a ${block.decision === "translated" ? "malformed" : "non-translated"} msgstr must not touch the inline skeleton`,
+									"the served first-wins entry (absent, empty or malformed) must not touch the inline skeleton",
 								).toEqual(inlineShape(enBlock));
 								continue;
 							}
@@ -746,9 +775,13 @@ describe("Property P4 amended — block skeleton hard; inline changes only via v
 								).toContain(kind);
 							}
 							expect(nodeText(frBlock), "flat text of the substituted block").toBe(
-								expectedMarkedFlat(block),
+								expectedMarkedFlat(block, catalog),
 							);
-							if (block.family === "valid-tokens") {
+							// The marker count follows the served first-wins entry, not
+							// the shadowed spec's own family.
+							if (
+								MARKED_MSGSTRS.find((entry) => entry.msgstr === served)?.family === "valid-tokens"
+							) {
 								expect(
 									inlineMarkerCount(frBlock),
 									"a token msgstr emits marker nodes",
