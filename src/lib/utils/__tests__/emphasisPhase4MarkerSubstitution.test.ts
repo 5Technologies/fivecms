@@ -191,8 +191,13 @@ describe("Phase 4 rule (a) extension — nesting is emitted canonically (§3.6, 
 		const emphasis = paragraph.children[1];
 		if (emphasis.type !== "emphasis") throw new Error("no emphasis emitted");
 		expect(nodeText(emphasis)).toBe("rapides ultra soutenues");
-		expect(emphasis.children.map((child) => child.type)).toEqual(["strong"]);
-		const strong = emphasis.children[0];
+		// Declared revision (TK-103 §6 / TK-105): the canonical §3.6 shape is
+		// emphasis-around-strong, i.e. text + strong + text — the shape remark
+		// itself produces on re-parse. Pinning [strong] alone would force
+		// nodeText(emphasis) === nodeText(strong), contradicting the pins above
+		// and below. This aligns the elements view with the green cucumber O1.
+		expect(emphasis.children.map((child) => child.type)).toEqual(["text", "strong", "text"]);
+		const strong = emphasis.children[1];
 		if (strong.type !== "strong") throw new Error("no strong emitted inside");
 		expect(nodeText(strong)).toBe("ultra");
 	});
