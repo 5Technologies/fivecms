@@ -61,7 +61,7 @@ markers, and legacy flat entries migrate automatically at startup.
   (exactly once per migrated entry) and the flat legacy msgids are gone; `scripts/maintain-locales-dry-run.mjs`
   run on a copy afterwards reports `migrated 0 across 0 file(s)` once the migration has
   settled. (As of this release the startup pass logs failures only: the `migrated N msgid(s)
-  across F file(s)` counter line is the dry-run CLI's output — a startup success log line for
+across F file(s)` counter line is the dry-run CLI's output — a startup success log line for
   it is app work, not wired yet.)
 
 ## [26.2.1] — 2026-12-13
