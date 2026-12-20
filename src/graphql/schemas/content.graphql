@@ -21,10 +21,12 @@ type FiveHeadingElement {
 type HeadingElement {
 	level: Int!
 	text: String!
+	marks: [InlineMark!]!
 }
 
 type FiveParagraphElement {
 	paragraph: String!
+	marks: [InlineMark!]!
 }
 
 type FiveListItemElement {
@@ -35,7 +37,18 @@ type ListItemElement {
 	listKind: ListItemKind!
 	position: Int!
 	text: String!
+	marks: [InlineMark!]!
 	nestedItems: [FiveListItemElement!]
+}
+
+# Additive inline-emphasis projection of an element's flat text (TK-85 round
+# table decision 7): emphasis/strong spans, offsets in CODE POINTS of the
+# flat text (COL ruling 8). Additive on the three existing element types —
+# the Element union itself is frozen (decision 7).
+type InlineMark {
+	style: String!
+	start: Int!
+	end: Int!
 }
 
 enum ListItemKind {
