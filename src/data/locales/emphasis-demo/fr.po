@@ -1,0 +1,29 @@
+# Emphasis demo translations (French). The msgids below are the LEGACY FLAT
+# keys exactly as today's extraction records this page, with hand-typed French
+# msgstrs: they exercise the phase-2 §3.8 migration for real on the repository's
+# own example tree (flat keys drop out, markers msgids inherit the msgstr and
+# the comments, the machine migration comment is appended exactly once).
+msgid ""
+msgstr ""
+
+# Emphasis REPOSITIONNÉE by hand: the French sentence stresses a different
+# word than the English source (the CEO's original need).
+msgid "Ship carefully, ship fast"
+msgstr "Livrez vite, mais livrez {em}bien{/em}"
+
+msgid "We publish every change through a chain that preserves emphasis and strong structure across translations."
+msgstr "Nous publions chaque changement via une chaîne qui préserve la {em}structure{/em} d'emphase et de gras à travers les traductions."
+
+# Zero-pair: the French legitimately drops the emphasis; the markers msgid is
+# then kept with an msgstr holding no token at all (valid by §3.1).
+msgid "Some stylistic choices simply do not survive translation, and that is fine."
+msgstr "Certains choix stylistiques ne survivent tout simplement pas à la traduction, et c'est très bien."
+
+msgid "Plain paragraphs without any markers keep working exactly as before."
+msgstr "Les paragraphes simples sans aucun marqueur fonctionnent exactement comme avant."
+
+msgid "Emphasized list items are strings of their own"
+msgstr "Les éléments de liste avec {em}emphase{/em} sont des chaînes à part entière"
+
+msgid "And plain list items sit alongside them"
+msgstr "Et les éléments de liste simples les accompagnent"
