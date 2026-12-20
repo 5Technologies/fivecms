@@ -24,6 +24,7 @@ export type FiveElement =
 	  }
 	| {
 			paragraph: string;
+			marks: FiveInlineMark[];
 	  }
 	| FiveListItemElement;
 
@@ -35,7 +36,62 @@ export type FiveListItemElement = {
 export type FiveHeading = {
 	level: 1 | 2 | 3 | 4 | 5 | 6;
 	text: string;
+	marks: FiveInlineMark[];
 };
+
+/**
+ * One additive inline-emphasis span of an element's flat text (TK-85 round
+ * table decision 7, §3.7): the emphasis/strong span of the source tree, in
+ * the SAME document order as the inline nodes, with offsets measured in CODE
+ * POINTS of the flat text (COL ruling 8 — not UTF-16 code units). `marks` is
+ * additive on the three existing element types: no new member of the
+ * `FiveElement` union, which would silently drop formatted elements from
+ * Five's inline fragments at the wire level.
+ */
+export type FiveInlineMark = {
+	style: "emphasis" | "strong";
+	start: number;
+	end: number;
+};
+
+/** The number of CODE POINTS of a string (COL ruling 8: marks' offset unit). */
+function codePointLength(value: string): number {
+	return Array.from(value).length;
+}
+
+/**
+ * The additive `marks` of an mdast subtree, positioned against the flat text
+ * the same walk produces: a pre-order traversal, one span per emphasis/strong
+ * node at the cursor of its own flattened text, nested spans riding inside
+ * their parent's span. The cursor advances by the `nodeText` length of every
+ * visited node, so the offsets stay aligned with the flat texts the
+ * projection serves (both go through the same frozen `nodeText` — DRY, zero
+ * drift). The author's nesting is preserved as parsed — the projection
+ * renders intervals, it never rewrites structure (canonical
+ * emphasis-around-strong emission is a phase 4 rule, TK-100 §8).
+ *
+ * @param nodes - The children to walk, in document order.
+ * @param base - The code-point cursor where `nodes` start in the flat text.
+ * @returns {FiveInlineMark[]} The spans, outer before inner, document order.
+ */
+function inlineMarks(nodes: readonly RootContent[], base: number): FiveInlineMark[] {
+	const marks: FiveInlineMark[] = [];
+	let cursor = base;
+	for (const node of nodes) {
+		const length = codePointLength(nodeText(node));
+		if (node.type === "emphasis" || node.type === "strong") {
+			marks.push({ style: node.type, start: cursor, end: cursor + length });
+		}
+		marks.push(...inlineMarks(childrenOf(node), cursor));
+		cursor += length;
+	}
+	return marks;
+}
+
+/** The children of a parent node as a walkable list (leaf nodes: none). */
+function childrenOf(node: RootContent): readonly RootContent[] {
+	return "children" in node ? node.children : [];
+}
 
 /** The kind of the list an item belongs to (GraphQL `ListItemKind` enum). */
 export type FiveListItemKind = "UNORDERED" | "ORDERED";
@@ -51,21 +107,35 @@ export type FiveListItem = {
 	listKind: FiveListItemKind;
 	position: number;
 	text: string;
+	marks: FiveInlineMark[];
 	nestedItems?: FiveListItemElement[];
 };
 
 /**
- * The text a list item presents: the text of its non-list children. For the
- * single-paragraph items of the CMS format this is byte-identical to the
- * msgid the locale maintenance pass records for that item, so the translated
- * read finds it on the first lookup.
+ * The text and the additive `marks` a list item presents, from ONE walk of
+ * its non-list children: the text stays byte-identical to the historical
+ * extraction (the `nodeText` concatenation, trimmed) — the msgid the locale
+ * maintenance pass records for the item — and the mark offsets are positions
+ * in that same trimmed text, shifted by the leading whitespace the trim
+ * removes. A code-point cursor accumulates the per-block `nodeText` lengths,
+ * exactly as the flat text itself accumulates them.
  */
-function listItemText(item: ListItem): string {
-	return item.children
-		.filter((child) => child.type !== "list")
-		.map((child) => nodeText(child))
-		.join("")
-		.trim();
+function projectListItemContent(item: ListItem): { text: string; marks: FiveInlineMark[] } {
+	const blocks = item.children.filter((child) => child.type !== "list");
+	const marks: FiveInlineMark[] = [];
+	let flat = "";
+	for (const block of blocks) {
+		marks.push(...inlineMarks(childrenOf(block), codePointLength(flat)));
+		flat += nodeText(block);
+	}
+	const text = flat.trim();
+	const shift = codePointLength(flat) - codePointLength(flat.trimStart());
+	return text === flat
+		? { text, marks }
+		: {
+				text,
+				marks: marks.map((mark) => ({ ...mark, start: mark.start - shift, end: mark.end - shift })),
+			};
 }
 
 export class ParseMarkdown {
@@ -208,10 +278,12 @@ export class ParseMarkdown {
 	 * @returns {FiveListItem} The structured list item.
 	 */
 	static toListItem(list: List, item: ListItem, position: number): FiveListItem {
+		const { text, marks } = projectListItemContent(item);
 		const listItem: FiveListItem = {
 			listKind: list.ordered ? "ORDERED" : "UNORDERED",
 			position,
-			text: listItemText(item),
+			text,
+			marks,
 		};
 
 		const subLists = item.children.filter((child): child is List => child.type === "list");
@@ -270,16 +342,13 @@ export class ParseMarkdown {
 			}
 
 			if (node.type === "heading" && !!node.children[0]) {
-				const child = node.children[0];
-
-				if (child.type === "text") {
-					elements.push({
-						heading: {
-							level: node.depth,
-							text: child.value,
-						},
-					});
-				}
+				elements.push({
+					heading: {
+						level: node.depth,
+						text: nodeText(node),
+						marks: inlineMarks(node.children, 0),
+					},
+				});
 			}
 
 			if (node.type === "paragraph" && !!node.children[0]) {
@@ -297,9 +366,9 @@ export class ParseMarkdown {
 						endIndex = i;
 						break;
 					}
-
-					elements.push({ paragraph: child.value });
 				}
+
+				elements.push({ paragraph: nodeText(node), marks: inlineMarks(node.children, 0) });
 			}
 		}
 
