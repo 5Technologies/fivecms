@@ -15,8 +15,9 @@
  * - `stripTokens` is the token-stripping inverse of extraction (§3.3): by
  *   construction, stripping a markers msgid yields the historical flat msgid.
  *
- * This module is a leaf: no runtime code imports it yet; phases 2–4 plug into
- * it in their own units.
+ * Phase 1 landed this module as an import-free leaf; phase 2 now consumes
+ * `RESERVED_TOKEN_RE` (`mdastMsgid`) and `stripTokens` (`maintainLocaleFiles`)
+ * as planned. Phases 3–4 plug `parseMarkers` into their own units.
  */
 
 /**
