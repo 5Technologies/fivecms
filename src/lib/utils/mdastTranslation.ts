@@ -14,21 +14,27 @@
  * mdast text node, where it is content by construction and remark-stringify
  * escapes it when the raw section is rebuilt).
  *
- * Replacement rule (a), frozen: only blocks that already project losslessly
- * into both views — a heading or paragraph whose children are a single text
- * node, and list items likewise — are replaced; every other block (formatted
- * paragraphs, code, tables, ...) stays source in both views (the pinned known
- * limitation, deferred to its own ticket). The lookup key is
- * `nodeText(block).trim()`, the same extractor the maintenance pass records
- * msgids with (DRY, zero msgid drift).
+ * Replacement rule (a) — extended by phase 4 of the emphasis chain (TK-85
+ * §3.4/§3.6, chain rules adopted in round table §8 rev 14): the lookup key of
+ * a block is `blockMsgid(block)` (the ONE msgid site, phase 2), and the
+ * block's `kind` tag routes the substitution — the byte-frozen flat path
+ * (single-text heading/paragraph, msgstr as one escaped text node) for
+ * `kind: "flat"`, the validated marker-token path for `kind: "markers"`.
+ * Everything outside both paths (code, tables, out-of-scope formatted
+ * blocks, ...) stays source in both views, exactly as before. The flat lookup
+ * key stays `nodeText(block).trim()`, the same extractor the maintenance
+ * pass records flat msgids with (DRY, zero msgid drift), and the markers
+ * lookup is the same extractor the maintenance pass records marker msgids
+ * with (TK-99) — the three historical flatten sites remain one.
  *
  * The function is pure: zero mutation of the input tree — an unchanged block
  * is carried over by reference, a replaced block is cloned — and zero new
  * runtime dependency.
  */
-import type { Heading, List, ListItem, Paragraph, RootContent } from "mdast";
+import type { Heading, List, ListItem, Paragraph, PhrasingContent, RootContent } from "mdast";
 import { isComponentMarker } from "./componentMarkers.js";
-import { nodeText } from "./mdastText.js";
+import { parseMarkers, type InlineToken } from "./inlineMarkers.js";
+import { blockMsgid } from "./mdastMsgid.js";
 import type { TranslationCatalog } from "./contentTranslations.js";
 
 /**
@@ -83,18 +89,101 @@ function translateListItem(item: ListItem, catalog: TranslationCatalog): ListIte
 }
 
 /**
- * Rule (a): a block is replaced only when it projects losslessly — a heading
- * or paragraph with exactly one text child, which is what both the `elements`
- * projection and the raw-section stringify preserve without loss. On a catalog
- * hit the block is cloned with its children set to the single translated text
- * node; on a miss (no entry, or an empty msgstr slipping through) the block is
- * carried over untouched.
+ * Rule (a), phase 4 form: the lookup key of a block is `blockMsgid(block)` —
+ * the ONE msgid site of the chain (phase 2) — and the block's `kind` tag
+ * decides the substitution path (decision 3: the kind is DATA, never
+ * re-sniffed from the msgid bytes).
+ *
+ * - `flat`: the byte-frozen historical path. Only blocks that already project
+ *   losslessly — a heading or paragraph whose children are a single text node
+ *   — are replaced, with the msgstr as one mdast text node (remark-stringify
+ *   escapes its markdown characters: the anti-injection guard). Every miss
+ *   (absent msgid, empty msgstr, non-projecting block) carries the block over
+ *   untouched.
+ * - `markers`: the msgstr must parse through the phase 1 scanner — a
+ *   malformed msgstr is the SAME miss path, never an error and never a new
+ *   fallback branch (decision 4; at the real read seam a malformed entry
+ *   never even enters the catalog, see `catalogOf`). A validated msgstr is
+ *   substituted with `tokensToMdast(...)`: text, emphasis and strong nodes,
+ *   never marker braces as text and never raw mdast from msgstr bytes.
  */
 function translateLosslessBlock<T extends RootContent>(block: T, catalog: TranslationCatalog): T {
+	const { kind, msgid } = blockMsgid(block);
+	if (kind === "flat") return translateFlatBlock(block, msgid, catalog);
+	return translateMarkersBlock(block, msgid, catalog);
+}
+
+/** The frozen slice-3 rule (a) for a flat-kind block: one escaped text node. */
+function translateFlatBlock<T extends RootContent>(
+	block: T,
+	msgid: string,
+	catalog: TranslationCatalog,
+): T {
 	if (!isLosslesslyProjecting(block)) return block;
-	const msgstr = catalog.get(nodeText(block).trim());
+	const msgstr = catalog.get(msgid);
 	if (msgstr === undefined || msgstr === "") return block;
 	return { ...block, children: [{ type: "text", value: msgstr }] };
+}
+
+/**
+ * The phase 4 marker substitution for a markers-kind block: a catalog miss
+ * (absent msgid or empty msgstr) or a msgstr the phase 1 scanner rejects
+ * carries the very block over by reference — the existing miss path, zero new
+ * fallback branches (§3.4). A validated msgstr is replaced by its token
+ * tree; every other block field (depth, ordered, checked, ...) is preserved
+ * by the clone.
+ */
+function translateMarkersBlock<T extends RootContent>(
+	block: T,
+	msgid: string,
+	catalog: TranslationCatalog,
+): T {
+	if (!isPhrasingBlock(block)) return block;
+	const msgstr = catalog.get(msgid);
+	if (msgstr === undefined || msgstr === "") return block;
+	const parsed = parseMarkers(msgstr);
+	if (!parsed.ok) return block;
+	return { ...block, children: tokensToMdast(parsed.tokens) };
+}
+
+/**
+ * The phase 4 emitter of the frozen contract (§3.6, O1 ruling): maps a
+ * validated `InlineToken` stream (the phase 1 `parseMarkers` output) onto
+ * mdast phrasing nodes. Canonicality is an EMISSION rule — a `strong` token
+ * that carries `emphasis` children is emitted the canonical way around,
+ * emphasis outside strong, because remark flips the inverted spelling on
+ * re-serialization (§3.6 probe); a zero-pair token stream emits zero marker
+ * nodes (decision 5). The anti-injection guard is structural: the only text
+ * reaching the tree comes from `text` token values, which remark-stringify
+ * escapes — msgstr markdown characters can never become mdast syntax.
+ */
+export function tokensToMdast(tokens: readonly InlineToken[]): PhrasingContent[] {
+	return tokens.map(tokenToMdast);
+}
+
+/** One token onto one phrasing node, canonicalizing nesting at emission. */
+function tokenToMdast(token: InlineToken): PhrasingContent {
+	if (token.type === "text") return { type: "text", value: token.value };
+	const children = tokensToMdast(token.children);
+	if (token.type === "emphasis") return { type: "emphasis", children };
+	if (children.some((child) => child.type === "emphasis")) {
+		return {
+			type: "emphasis",
+			children: children.map((child) =>
+				child.type === "emphasis" ? { type: "strong", children: child.children } : child,
+			),
+		};
+	}
+	return { type: "strong", children };
+}
+
+/**
+ * True for a heading or paragraph — the block kinds a markers msgid can be
+ * recorded for at extraction. Narrowing to the replacing clone: every other
+ * field is preserved, only the children are rebuilt.
+ */
+function isPhrasingBlock<T extends RootContent>(block: T): block is T & (Paragraph | Heading) {
+	return block.type === "heading" || block.type === "paragraph";
 }
 
 /**

@@ -31,12 +31,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { getContentsClass } from "./getContents.js";
+import { validateMarkers } from "./inlineMarkers.js";
 import { localeFilePath } from "./maintainLocaleFiles.js";
 import { PoFile } from "./poFile.js";
 
 export { translateMdastNodes } from "./mdastTranslation.js";
 
-/** msgid -> non-empty msgstr for one page x locale. */
+/** msgid -> non-empty, marker-validated msgstr for one page x locale. */
 export type TranslationCatalog = Map<string, string>;
 
 /** An empty catalog: the source text is served everywhere. */
@@ -95,11 +96,18 @@ export function loadCatalog(pageKey: string, locale: string): TranslationCatalog
 	return catalog;
 }
 
-/** Keeps the entries that actually carry a translation (non-empty msgstr). */
+/**
+ * Keeps the entries that actually carry a translation: a non-empty msgstr
+ * that validates at catalog build (§3.4 — a malformed marker msgstr never
+ * enters the catalog; its block falls through the existing miss path, zero
+ * new fallback branches at serve time). Validation rides the stat-memoized
+ * build: one scan per file change, never per request.
+ */
 function catalogOf(entries: readonly { msgid: string; msgstr: string }[]): TranslationCatalog {
 	const catalog = new Map<string, string>();
 	for (const entry of entries) {
-		if (entry.msgstr !== "") catalog.set(entry.msgid, entry.msgstr);
+		if (entry.msgstr === "" || !validateMarkers(entry.msgstr)) continue;
+		catalog.set(entry.msgid, entry.msgstr);
 	}
 	return catalog;
 }
