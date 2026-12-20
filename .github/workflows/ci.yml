@@ -156,8 +156,7 @@ jobs:
       # is a clean no-op.
       # ARMING AT PHASE 4 (one-line diff): delete the "continue-on-error: true"
       # line below in the phase-4 merge; that makes this job gate staging.
-      - name: BDD @emphasis profile (non-gating until phase 4)
-        continue-on-error: true
+      - name: BDD @emphasis profile (gating armed at the phase 4 merge)
         run: |
           if node -e 'const p = require("./cucumber.json"); process.exit(p.emphasis ? 0 : 1)'; then
             node --import tsx node_modules/@cucumber/cucumber/bin/cucumber.js --profile emphasis

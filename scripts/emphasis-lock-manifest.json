@@ -37,25 +37,25 @@
 		{
 			"path": "features/step_definitions/content-translations.emphasis.steps.ts",
 			"sha256": "ca12198bb39f89e0d0c663c54ca03b70f3f188c2c33bf7621c7537176dbd5768",
-			"active": false,
+			"active": true,
 			"armNote": "Flip active=true in the merge that first brings this file (the spec cluster, on Danny's phase 1 merge)."
 		},
 		{
 			"path": "cucumber.json",
 			"sha256": "3934a8a40751c78011bd85d451d625d3d72fba2e1c62b8dc41398e25bfdf2c6e",
-			"active": false,
+			"active": true,
 			"armNote": "Flip active=true in the merge that adds the emphasis profile to this file (the spec cluster)."
 		},
 		{
 			"path": "features/locale-files-maintenance.feature",
 			"sha256": "bae02901a4260e541328a4d392632965265eca8d8f5e3e29fef7c720b07064da",
-			"active": false,
+			"active": true,
 			"armNote": "Flip active=true in the merge that brings the D1/D2/O1-amended version (the spec cluster)."
 		},
 		{
 			"path": "features/content-translations.feature",
 			"sha256": "0fcbbede47021bc7662ee34e5cf67c97736159114f29be6fafc8c07e86f05714",
-			"active": false,
+			"active": true,
 			"armNote": "Post-O4 value at manifestHead; replaces 20776a9f910bd3279945a6eedbfe50fad7ddd09ab092d09a54b6c67e75950e0e. Flip active=true in the merge that brings the amended @emphasis cluster (the spec cluster). Its five @coherence blocks are guarded by coherenceBlocks above even while this entry is pending."
 		}
 	]

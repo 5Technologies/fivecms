@@ -4,5 +4,11 @@
 		"tags": "@coherence",
 		"import": ["features/step_definitions/content-translations.coherence.steps.ts"],
 		"strict": true
+	},
+	"emphasis": {
+		"paths": ["features/content-translations.feature", "features/locale-files-maintenance.feature"],
+		"tags": "@emphasis",
+		"import": ["features/step_definitions/content-translations.emphasis.steps.ts"],
+		"strict": true
 	}
 }
