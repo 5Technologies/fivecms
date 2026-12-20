@@ -4,7 +4,65 @@ All notable changes to FiveCMS are documented in this file, newest first, groupe
 slice. Entries are appended at each `staging` → `main` promotion (COL decision 2026-12-13).
 
 Versioning: the `package.json` version moves only on explicit release decisions — slices never
-bump semver on their own (frozen contract, slice 3). Current version: **26.2.1**.
+bump semver on their own (frozen contract, slice 3). Current version: **26.3.0**.
+
+## [26.3.0] — 2026-12-20 — emphasis-markers chain (phases 2 → 3 → 4, TK-107)
+
+One minor release carrying the whole emphasis-markers chain (contract "roundtable-synthesis",
+TK-85): translated blocks keep markdown emphasis and strong as `{em}`/`{strong}` msgid/msgstr
+markers, and legacy flat entries migrate automatically at startup.
+
+#### Added
+
+- `blockMsgid` (phase 2): the single msgid computation site, `kind: markers | flat` carried as
+  data (migration gate, never re-sniffed from bytes); formatted blocks now extract
+  `{em}…{/em}` / `{strong}…{/strong}` msgids while every out-of-scope block keeps its
+  byte-frozen flat msgid.
+- §3.8 entry migration (phase 2): a markers msgid with no exact hit copies the hand-typed
+  msgstr (and the entry comments) off the legacy flat entry `stripTokens(msgid)`, appending
+  the machine comment `# msgid updated automatically: emphasis markers added` exactly once;
+  the legacy entry then drops as an orphan. Rewritten locale files are delivered by
+  write-temp-then-rename, never truncated in place.
+- Additive `marks` projection (phase 3): translated `elements` carry
+  `marks: [{style, start, end}]` spans on the existing inline element types (GraphQL schema
+  and `parseMarkdown`), no new union members.
+- Phase 4: rule-(a) extension (`blockMsgid` routed by `kind`), `tokensToMdast` canonical
+  emission (emphasis around strong), catalog entries gated on `validateMarkers` at build, and
+  the whole `@emphasis` BDD cluster (30 scenarios) merged: the CI step now GATES staging.
+- Self-carried demonstration in the repository's example data tree: `src/data/content/emphasis-demo/page.md`
+  (markdown emphasis/strong) + `src/data/locales/emphasis-demo/fr.po` (hand-typed msgstrs under
+  the legacy FLAT keys, including repositioned emphasis and a valid zero-pair) — the end-to-end
+  dry-run evidence of TK-107 step 0'/1' runs on a `cp -a` copy of THIS tree.
+- CI arming (TK-96 procedure, both flips in the phase-4 merge): the four pending entries of
+  `scripts/emphasis-lock-manifest.json` are now `active: true` (lock-guard runs 10/10 on every
+  push) and `continue-on-error` was removed from the `BDD @emphasis` step.
+
+#### Changed
+
+- Page msgids are computed through `blockMsgid` in the maintenance pass: formatted blocks
+  that previously recorded a flattened msgid now record the markers msgid; their flat legacy
+  entries migrate at the next start (see the ops notes below).
+
+#### Deploy and rollback notes (chain contract §5)
+
+- **Snapshot rule.** Take a snapshot of the live locales tree BEFORE the first start of this
+  version on the real deployment data root. The CEO explicitly waived the pre-migration
+  snapshot for the repository demonstration (decision 2026-12-20, TK-85 message `14d52abd`):
+  the end-to-end dry-run was carried on the committed example tree, NOT on the production
+  `.po` files — that demonstration proves nothing about the real tree, so the §5 rule
+  applies in full to the first real start (deployment is the CEO's `main`).
+- **Downgrade trap.** Rolling the code back to a pre-26.3.0 version WITHOUT restoring the
+  locales tree together with it orphans the migrated markers msgids: the older extraction
+  looks up flat keys, records them again with empty msgstr and drops the migrated entries as
+  orphans — the hand-typed translations are lost. A rollback therefore restores code and
+  locales tree as ONE unit (the §5 snapshot).
+- **Post-deploy observables.** On the live locales tree after the first start, the migrated
+  entries are marked by the comment `# msgid updated automatically: emphasis markers added`
+  (exactly once per migrated entry) and the flat legacy msgids are gone; `scripts/maintain-locales-dry-run.mjs`
+  run on a copy afterwards reports `migrated 0 across 0 file(s)` once the migration has
+  settled. (As of this release the startup pass logs failures only: the `migrated N msgid(s)
+across F file(s)` counter line is the dry-run CLI's output — a startup success log line for
+  it is app work, not wired yet.)
 
 ## [26.2.1] — 2026-12-13
 
