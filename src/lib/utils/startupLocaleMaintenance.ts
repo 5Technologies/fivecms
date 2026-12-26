@@ -14,7 +14,7 @@
  * {@link LocaleMaintenanceError}s raised by the pass itself are unchanged -
  * the startup entry point is what captures and logs them.
  */
-import { maintainLocaleFiles } from "./maintainLocaleFiles.js";
+import { formatRawAsteriskWarningLine, maintainLocaleFiles } from "./maintainLocaleFiles.js";
 import type { LocaleMaintenanceInput } from "./maintainLocaleFiles.js";
 
 /** Input of the startup pass: the maintenance configuration plus the startup log sink. */
@@ -31,7 +31,12 @@ export function runStartupLocaleMaintenance(input: StartupLocaleMaintenanceInput
 	const { logStartup, ...maintenanceInput } = input;
 
 	try {
-		maintainLocaleFiles(maintenanceInput);
+		const report = maintainLocaleFiles(maintenanceInput);
+		for (const file of report.files) {
+			for (const warning of file.warnings) {
+				logStartup(formatRawAsteriskWarningLine(file.file, warning.msgid));
+			}
+		}
 	} catch (error) {
 		const reason = error instanceof Error ? error.message : "unexpected error";
 		logStartup(`The locale files could not be maintained at startup: ${reason}`);

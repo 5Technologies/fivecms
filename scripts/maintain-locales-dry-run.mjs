@@ -50,7 +50,11 @@ async function loadMaintenance() {
 			const maintenance = await import(`${base}maintainLocaleFiles.js`);
 			if (maintenance.LOCALE_MAINTENANCE_DRY_RUN_SUPPORTED !== true) continue;
 			const { configuredLocales } = await import(`${base}configuredLocales.js`);
-			return { maintainLocaleFiles: maintenance.maintainLocaleFiles, configuredLocales };
+			return {
+				maintainLocaleFiles: maintenance.maintainLocaleFiles,
+				configuredLocales,
+				formatRawAsteriskWarningLine: maintenance.formatRawAsteriskWarningLine,
+			};
 		} catch {
 			// Candidate absent (no dist) or unresolvable (src needs tsx): try the next.
 		}
@@ -61,7 +65,8 @@ async function loadMaintenance() {
 }
 
 const { locales, content } = parseRoots(process.argv.slice(2));
-const { maintainLocaleFiles, configuredLocales } = await loadMaintenance();
+const { maintainLocaleFiles, configuredLocales, formatRawAsteriskWarningLine } =
+	await loadMaintenance();
 
 let report;
 try {
@@ -77,6 +82,9 @@ try {
 
 for (const file of report.files) {
 	console.log(`${file.file} [${file.status}]`);
+	for (const warning of file.warnings) {
+		console.log(formatRawAsteriskWarningLine(file.file, warning.msgid));
+	}
 	for (const migration of file.migrated) {
 		console.log(
 			`  migrate "${migration.from}" -> "${migration.to}" (msgstr copied; comment "# msgid updated automatically: emphasis markers added")`,
