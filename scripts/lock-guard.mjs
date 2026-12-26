@@ -108,9 +108,23 @@ if (!existsSync(blockPath)) {
 
 // 2. Whole-file locks, armed progressively per manifest flags.
 const clusterMarker = "features/step_definitions/content-translations.emphasis.steps.ts";
+const markersGuardMarker = "features/markers-guard.feature";
+const presentButNotArmedMarkers = new Set([clusterMarker, markersGuardMarker]);
+
+if (
+	existsSync(path.join(repoRoot, markersGuardMarker)) &&
+	!manifest.files.some((entry) => entry.path === markersGuardMarker)
+) {
+	failures.push(
+		`${markersGuardMarker} exists on this checkout but has no lock entry: ` +
+			"the markers-guard spec merged without arming scripts/emphasis-lock-manifest.json",
+	);
+	report("FAIL", markersGuardMarker, "present but not armed");
+}
+
 for (const entry of manifest.files) {
 	if (!entry.active) {
-		if (entry.path === clusterMarker && existsSync(path.join(repoRoot, entry.path))) {
+		if (presentButNotArmedMarkers.has(entry.path) && existsSync(path.join(repoRoot, entry.path))) {
 			failures.push(
 				`${entry.path} exists on this checkout but its lock entry is still active=false: ` +
 					"the spec cluster merged without arming scripts/emphasis-lock-manifest.json",

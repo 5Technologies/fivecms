@@ -1,0 +1,8 @@
+{
+	"markers-guard": {
+		"paths": ["features/markers-guard.feature"],
+		"tags": "@markers-guard",
+		"import": ["features/step_definitions/markers-guard.steps.ts"],
+		"strict": true
+	}
+}

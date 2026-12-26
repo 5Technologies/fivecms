@@ -57,6 +57,21 @@
 			"sha256": "0fcbbede47021bc7662ee34e5cf67c97736159114f29be6fafc8c07e86f05714",
 			"active": true,
 			"armNote": "Post-O4 value at manifestHead; replaces 20776a9f910bd3279945a6eedbfe50fad7ddd09ab092d09a54b6c67e75950e0e. Flip active=true in the merge that brings the amended @emphasis cluster (the spec cluster). Its five @coherence blocks are guarded by coherenceBlocks above even while this entry is pending."
+		},
+		{
+			"path": "features/markers-guard.feature",
+			"sha256": "ca8b8fd6133586a9a1ea7027fe8f94cd771811d14e8538a4d4f05ea6a6bd377b",
+			"active": true
+		},
+		{
+			"path": "features/step_definitions/markers-guard.steps.ts",
+			"sha256": "9773ff207479e6e9bfb3b7dcf1b71b39209c80d1a88f222669e8b188ff23bf20",
+			"active": true
+		},
+		{
+			"path": "cucumber.markers-guard.json",
+			"sha256": "310d2de2234f81e47998ef08c97cdd190fc6e1345d2069d5377cf551e87808b5",
+			"active": true
 		}
 	]
 }

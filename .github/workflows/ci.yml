@@ -164,6 +164,26 @@ jobs:
             echo "::notice title=@emphasis not armed::the emphasis profile is not on this checkout yet; it arrives with the spec-cluster merge"
           fi
 
+  bdd-markers-guard:
+    name: BDD @markers-guard
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: BDD @markers-guard profile (gating)
+        run: node --import tsx node_modules/@cucumber/cucumber/bin/cucumber.js --config cucumber.markers-guard.json --profile markers-guard
+
   lock-guard:
     name: Spec lock guard (sha256)
     runs-on: ubuntu-latest
