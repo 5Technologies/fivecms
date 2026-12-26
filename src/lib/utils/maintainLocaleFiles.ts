@@ -39,7 +39,7 @@ import { List, RootContent } from "mdast";
 import { PoEntry, PoFile } from "./poFile.js";
 import { LocaleMaintenanceError, LocaleMaintenanceErrorCode } from "./localeMaintenanceError.js";
 import { blockMsgid, type BlockMsgid } from "./mdastMsgid.js";
-import { stripTokens } from "./inlineMarkers.js";
+import { RESERVED_TOKEN_RE, stripTokens } from "./inlineMarkers.js";
 import { isComponentMarker } from "./componentMarkers.js";
 
 export type LocaleMaintenanceInput = {
@@ -87,6 +87,11 @@ export type MsgidMigrationReport = {
 	msgstr: string;
 };
 
+export type RawAsteriskWarning = {
+	msgid: string;
+	reason: "raw-asterisk-emphasis";
+};
+
 /** What the pass did - or WOULD have done, in a dry run - to one locale file. */
 export type LocaleFileReport = {
 	file: string;
@@ -101,6 +106,7 @@ export type LocaleFileReport = {
 	kept: string[];
 	/** Phase-2 seam: flat -> markers msgid migrations, see {@link MsgidMigrationReport}. */
 	migrated: MsgidMigrationReport[];
+	warnings: RawAsteriskWarning[];
 };
 
 /** The report of one maintenance pass: per-file outcomes plus final counters. */
@@ -113,6 +119,7 @@ export type LocaleMaintenanceReport = {
 	migratedFileCount: number;
 	/** Entries dropped with their whole msgid, §3.9 orphan asymmetry included. */
 	droppedCount: number;
+	rawAsteriskWarningCount: number;
 };
 
 /**
@@ -121,6 +128,40 @@ export type LocaleMaintenanceReport = {
  * unknown options, and a "dry run" that writes would be the monkey's paw.
  */
 export const LOCALE_MAINTENANCE_DRY_RUN_SUPPORTED = true;
+export const LOCALE_MAINTENANCE_RAW_ASTERISK_WARNING_SUPPORTED = true;
+
+const RAW_ASTERISK_WORD_CHAR_RE = /[\p{L}\p{N}_]/u;
+
+export function hasRawAsteriskEmphasis(msgstr: string): boolean {
+	const characters = Array.from(msgstr);
+	let openerSeen = false;
+	let cursor = 0;
+
+	while (cursor < characters.length) {
+		if (characters[cursor] !== "*") {
+			cursor += 1;
+			continue;
+		}
+
+		const start = cursor;
+		while (cursor < characters.length && characters[cursor] === "*") cursor += 1;
+		const previousIsWord = start > 0 && RAW_ASTERISK_WORD_CHAR_RE.test(characters[start - 1]);
+		const nextIsWord =
+			cursor < characters.length && RAW_ASTERISK_WORD_CHAR_RE.test(characters[cursor]);
+
+		if (openerSeen) {
+			if (previousIsWord && !nextIsWord) return true;
+		} else if (!previousIsWord && nextIsWord) {
+			openerSeen = true;
+		}
+	}
+
+	return false;
+}
+
+export function formatRawAsteriskWarningLine(file: string, msgid: string): string {
+	return `warning: "${msgid}" in ${file} uses raw asterisks instead of {em}…{/em} / {strong}…{/strong} tokens`;
+}
 
 /** The file every content page directory is named after. */
 const PAGE_FILE = "page.md";
@@ -186,7 +227,8 @@ export function maintainLocaleFiles(input: LocaleMaintenanceInput): LocaleMainte
 	const migratedCount = files.reduce((total, file) => total + file.migrated.length, 0);
 	const migratedFileCount = files.filter((file) => file.migrated.length > 0).length;
 	const droppedCount = files.reduce((total, file) => total + file.dropped.length, 0);
-	return { dryRun, files, migratedCount, migratedFileCount, droppedCount };
+	const rawAsteriskWarningCount = files.reduce((total, file) => total + file.warnings.length, 0);
+	return { dryRun, files, migratedCount, migratedFileCount, droppedCount, rawAsteriskWarningCount };
 }
 
 /** Throws `code` unless `dir` exists and is a directory. */
@@ -330,6 +372,7 @@ function syncLocaleFile(
 		dropped: [],
 		kept: [],
 		migrated: [],
+		warnings: [],
 	};
 	files.push(report);
 
@@ -398,6 +441,7 @@ function rebuildEntries(
 				msgstr: kept.msgstr,
 				comments: kept.comments ?? [],
 			});
+			collectRawAsteriskWarning(extracted, kept.msgstr, report);
 			continue;
 		}
 		const migrated = migrateLegacyEntry(extracted, recorded);
@@ -408,11 +452,23 @@ function rebuildEntries(
 				msgstr: migrated.entry.msgstr,
 			});
 			updated.push(migrated.entry);
+			collectRawAsteriskWarning(extracted, migrated.entry.msgstr, report);
 			continue;
 		}
 		updated.push({ msgid: extracted.msgid, msgstr: "", comments: [] });
 	}
 	return updated;
+}
+
+function collectRawAsteriskWarning(
+	extracted: BlockMsgid,
+	msgstr: string,
+	report: LocaleFileReport,
+): void {
+	if (extracted.kind !== "markers" || stripTokens(extracted.msgid) === extracted.msgid) return;
+	if (msgstr === "" || RESERVED_TOKEN_RE.test(msgstr)) return;
+	if (!hasRawAsteriskEmphasis(msgstr)) return;
+	report.warnings.push({ msgid: extracted.msgid, reason: "raw-asterisk-emphasis" });
 }
 
 /**
@@ -540,6 +596,7 @@ function removeLocaleFile(
 		dropped,
 		kept: [],
 		migrated: [],
+		warnings: [],
 	});
 
 	if (!dryRun) fs.rmSync(absoluteFile, { force: true });

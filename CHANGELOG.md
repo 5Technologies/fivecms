@@ -4,7 +4,25 @@ All notable changes to FiveCMS are documented in this file, newest first, groupe
 slice. Entries are appended at each `staging` → `main` promotion (COL decision 2026-12-13).
 
 Versioning: the `package.json` version moves only on explicit release decisions — slices never
-bump semver on their own (frozen contract, slice 3). Current version: **26.3.0**.
+bump semver on their own (frozen contract, slice 3). Current version: **26.4.0**.
+
+## [26.4.0] — 2026-12-26 — msgstr raw-asterisk startup guard (TK-85/TK-115)
+
+#### Added
+
+- Startup and dry-run CLI warnings for resulting msgstrs with raw asterisk emphasis under marker
+  msgids, emitted through the shared formatter in deterministic report order.
+- The gating `BDD @markers-guard` CI job on Node 22.x, using the separate
+  `cucumber.markers-guard.json` configuration and never a combined Cucumber run.
+- Thirteen active lock-guard entries, including present-but-not-armed protection for the
+  markers-guard feature.
+
+#### Deploy and rollback notes
+
+- Take a snapshot of the live locales tree before the first start of this version.
+- **Downgrade trap.** Roll back the code and the locales tree together as one unit. Rolling back
+  only the code can re-extract legacy flat keys, recreate empty msgstrs and drop migrated
+  translations; rolling back only the locales can make the new code migrate them again.
 
 ## [26.3.0] — 2026-12-20 — emphasis-markers chain (phases 2 → 3 → 4, TK-107)
 
