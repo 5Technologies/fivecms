@@ -22,8 +22,9 @@ FROM base AS runtime
 ENV NODE_ENV=production
 COPY --from=production-dependencies /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/scripts/initialize-data.mjs ./scripts/initialize-data.mjs
 COPY package.json ./
-RUN mkdir -p /app/dist/data/content /app/dist/data/locales && chown -R node:node /app/dist/data
+RUN mkdir -p /app/dist/data/content /app/dist/data/nav /app/dist/data/locales && chown -R node:node /app/dist/data
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=10s --timeout=5s --retries=3 \
