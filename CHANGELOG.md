@@ -6,13 +6,16 @@ slice. Entries are appended at each `staging` → `main` promotion (COL decision
 Versioning: the `package.json` version moves only on explicit release decisions — slices never
 bump semver on their own (frozen contract, slice 3). Current version: **26.4.0**.
 
-## [Unreleased] — Docker-based CI/CD (TK-119)
+## [Unreleased] — Docker-based CI/CD and persistent data (TK-119/TK-121)
 
 #### Added
 
 - Multi-stage `Dockerfile` with dependency-cached `build` and `test` targets and a non-root,
   production-dependency `runtime` image.
-- `docker-compose.yml` with port 4000 and the persistent `fivecms-locales` volume.
+- `docker-compose.yml` with port 4000, the complete persistent `fivecms-data` tree, and the existing
+  `fivecms-locales` volume preserved at `/app/dist/data/locales`.
+- A one-time, non-destructive data initializer that seeds missing image content/navigation without
+  overwriting existing locale files, plus data-tree and initializer regression checks in `CI`.
 - Docker target builds, containerized unit tests, Compose validation, and a runtime GraphQL
   healthcheck in `CI`.
 - Exact-SHA green-CI verification for automatic and manually dispatched staging-to-main promotion;
@@ -20,11 +23,13 @@ bump semver on their own (frozen contract, slice 3). Current version: **26.4.0**
 
 #### Deploy and rollback notes
 
-- Start with `docker compose up --build`; `docker compose down` preserves `fivecms-locales`, while
-  `docker compose down -v` deletes real translations and must not be used on a live deployment.
+- Start with `docker compose up --build`; `docker compose down` preserves `fivecms-data` and
+  `fivecms-locales`, while `docker compose down -v` deletes real data and must not be used on a live
+  deployment.
 - Roll back by stopping without `-v`, deploying the previous known-good image or commit through the
-  normal release process, and recreating the Compose service. This change does not migrate locale
-  data; future data migrations require restoring code and a pre-migration locale snapshot together.
+  normal release process, and recreating the Compose service. Retain both volumes; this change does
+  not migrate or delete locale data. Future data migrations require restoring code and a
+  pre-migration snapshot of the complete data tree together.
 - No package version bump is included; the current version remains **26.4.0** until an explicit
   release decision.
 

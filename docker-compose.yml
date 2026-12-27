@@ -1,9 +1,20 @@
+x-fivecms-image: &fivecms-image
+  build:
+    context: .
+    target: runtime
+  image: fivecms:local
+
 services:
+  data-init:
+    <<: *fivecms-image
+    user: root
+    command: ["node", "/app/scripts/initialize-data.mjs", "/app/dist/data", "/data"]
+    volumes:
+      - fivecms-data:/data
+      - fivecms-locales:/data/locales
+
   fivecms:
-    build:
-      context: .
-      target: runtime
-    image: fivecms:local
+    <<: *fivecms-image
     ports:
       - "4000:4000"
     environment:
@@ -11,8 +22,13 @@ services:
       FIVECMS_LOCALES_ROOT: /app/dist/data/locales
       FIVECMS_EDITING_TOKEN: ${FIVECMS_EDITING_TOKEN:-}
     volumes:
+      - fivecms-data:/app/dist/data
       - fivecms-locales:/app/dist/data/locales
+    depends_on:
+      data-init:
+        condition: service_completed_successfully
     restart: unless-stopped
 
 volumes:
+  fivecms-data:
   fivecms-locales:
