@@ -116,14 +116,21 @@ files and the tests in sync manually.
 
 GitHub Actions (`.github/workflows/`) enforces the flow described in [docs/WORKFLOW.md](docs/WORKFLOW.md):
 
-- `ci.yml` — lint, format check, type-check, unit tests (Node 22.x and 24.x matrix) and build on
-  every push and pull request targeting `main` or `staging`. A red pipeline blocks merges and
-  promotion. The example queries below are smoke-tested against the schema
+- `Dockerfile` and `docker-compose.yml` — multi-stage `dependencies`, `build`, `test`, and `runtime`
+  targets. The runtime image contains only production dependencies, runs as the non-root `node`
+  user, and exposes port 4000. Compose persists the maintained locale tree in the `fivecms-locales`
+  volume.
+- `ci.yml` — lint, format check, type-check, unit tests (Node 22.x and 24.x matrix), build, BDD,
+  audit, and lock guards on every push and pull request targeting `main` or `staging`. The Docker
+  job also builds the `build` and `test` targets, runs unit tests inside the test image, validates
+  Compose, and smoke-tests the runtime with its GraphQL healthcheck. A red pipeline blocks merges
+  and promotion. The example queries below are smoke-tested against the schema
   (`src/graphql/__tests__/readmeExamples.test.ts`): the documentation cannot drift from the API
   unnoticed.
-- `promote-staging-to-main.yml` — once `CI` is green on `staging`, promotes the exact content of
-  `staging` onto `main` as a single clean `chore(release):` commit. Idempotent by content
-  comparison (`git diff main staging` empty means nothing to do); never force-pushes.
+- `promote-staging-to-main.yml` — once `CI` is green for the exact current `staging` SHA, promotes
+  the exact content of `staging` onto `main` as a single clean `chore(release):` commit. Manual
+  dispatch requires the same green-CI proof. An empty `git diff main staging` means nothing to do;
+  stale runs are skipped and main updates are fast-forward-only.
 - `cleanup-merged-branches.yml` — after a successful promotion, deletes work branches whose content
   is already carried by `staging` or `main` (content comparison — squash delivery does not preserve
   ancestry) or whose pull request was merged. Branches with open PRs or undelivered content are
@@ -136,6 +143,28 @@ npm ci
 ```
 
 `npm ci` is used instead of npm install to ensure that the exact versions of the dependencies are installed as specified in the package-lock.json file. This is important for ensuring that the application runs consistently across different environments.
+
+## Docker deployment
+
+```bash
+docker compose up --build
+```
+
+The Compose service listens on `http://localhost:4000/graphql`. Set `FIVECMS_LOCALES` and
+`FIVECMS_EDITING_TOKEN` through the environment or a local, git-ignored `.env` file; no secret is
+stored in the Compose file. The `fivecms-locales` named volume preserves the maintained `.po` tree
+across container recreations while content continues to come from each new image.
+
+`docker compose down` stops the service and preserves that volume. `docker compose down -v` deletes
+it, so never use the `-v` form on a deployment containing real translations.
+
+### Rollback
+
+Stop the service with `docker compose down` without `-v`, deploy the previous known-good image or
+commit through the normal release process, and run `docker compose up --build --force-recreate`.
+This CI/CD change does not migrate locale data; retain the locale volume during rollback. If a
+future change does migrate data, restore the code and a pre-migration locale snapshot together.
+This change does not bump the package version; versioning remains an explicit release decision.
 
 ## Requirements & troubleshooting
 

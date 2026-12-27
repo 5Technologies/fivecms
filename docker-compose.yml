@@ -1,0 +1,18 @@
+services:
+  fivecms:
+    build:
+      context: .
+      target: runtime
+    image: fivecms:local
+    ports:
+      - "4000:4000"
+    environment:
+      FIVECMS_LOCALES: ${FIVECMS_LOCALES:-}
+      FIVECMS_LOCALES_ROOT: /app/dist/data/locales
+      FIVECMS_EDITING_TOKEN: ${FIVECMS_EDITING_TOKEN:-}
+    volumes:
+      - fivecms-locales:/app/dist/data/locales
+    restart: unless-stopped
+
+volumes:
+  fivecms-locales:

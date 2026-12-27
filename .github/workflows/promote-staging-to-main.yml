@@ -1,18 +1,5 @@
 name: Promote staging to main
 
-# Promotes the content of `staging` onto `main` as a single clean commit after
-# the `CI` workflow completed green on `staging` (TK-29/TK-30 automation).
-#
-# Notes:
-# - GitHub only fires `workflow_run` triggers for workflow files that exist on
-#   the default branch (`main`), so this file must stay on `main` to work.
-# - Idempotence is a pure content comparison (`git diff main staging`): the
-#   squash promotion makes the two histories diverge by design, so commit
-#   ancestry is never used to decide whether a promotion is needed.
-# - A red or cancelled CI run never promotes: only `conclusion == 'success'`.
-# - The promotion is a fast-forward push of one commit whose parent is the
-#   current `main` tip. It never force-pushes and never touches `staging`.
-
 on:
   workflow_run:
     workflows: [CI]
@@ -22,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: promote-staging-to-main
@@ -30,51 +18,138 @@ concurrency:
 jobs:
   promote:
     name: Squash-promote staging onto main
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     steps:
+      - name: Verify green CI for exact staging content
+        id: ci
+        uses: actions/github-script@v7
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TRIGGERING_EVENT: ${{ github.event.workflow_run.event }}
+          TRIGGERING_SHA: ${{ github.event.workflow_run.head_sha }}
+          TRIGGERING_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          TRIGGERING_RUN_URL: ${{ github.event.workflow_run.html_url }}
+        with:
+          script: |
+            const eventName = process.env.EVENT_NAME;
+            const triggeringEvent = process.env.TRIGGERING_EVENT;
+            const triggeringSha = process.env.TRIGGERING_SHA;
+            const triggeringConclusion = process.env.TRIGGERING_CONCLUSION;
+            const { data: branch } = await github.rest.repos.getBranch({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              branch: "staging",
+            });
+            const stagingSha = branch.commit.sha;
+            let approved = false;
+            let ciRunUrl = "";
+            if (eventName === "workflow_run") {
+              if (
+                triggeringEvent === "push" &&
+                triggeringConclusion === "success" &&
+                triggeringSha === stagingSha
+              ) {
+                approved = true;
+                ciRunUrl = process.env.TRIGGERING_RUN_URL;
+              } else {
+                core.info("Skipping promotion: the completed CI run does not match the current staging tip.");
+              }
+            } else {
+              const { data } = await github.rest.actions.listWorkflowRunsForRepo({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                workflow_id: "ci.yml",
+                event: "push",
+                branch: "staging",
+                status: "completed",
+                per_page: 100,
+              });
+              const run = data.workflow_runs.find(
+                (candidate) =>
+                  candidate.head_sha === stagingSha && candidate.conclusion === "success",
+              );
+              if (run) {
+                approved = true;
+                ciRunUrl = run.html_url;
+              } else {
+                core.setFailed(`No successful CI run for staging at ${stagingSha}.`);
+              }
+            }
+            core.setOutput("approved", String(approved));
+            core.setOutput("staging_sha", stagingSha);
+            core.setOutput("ci_run_url", ciRunUrl);
+
       - name: Checkout main
+        if: steps.ci.outputs.approved == 'true'
         uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
 
       - name: Configure bot identity
+        if: steps.ci.outputs.approved == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
 
-      - name: Promote by content comparison (idempotent, never force-push)
+      - name: Promote by content comparison
+        if: steps.ci.outputs.approved == 'true'
         env:
-          CI_RUN_URL: ${{ github.event.workflow_run.html_url }}
-          TRIGGERING_SHA: ${{ github.event.workflow_run.head_sha }}
+          EXPECTED_STAGING_SHA: ${{ steps.ci.outputs.staging_sha }}
+          CI_RUN_URL: ${{ steps.ci.outputs.ci_run_url }}
         run: |
           set -euo pipefail
           git fetch origin \
             "+refs/heads/main:refs/remotes/origin/main" \
             "+refs/heads/staging:refs/remotes/origin/staging"
+          staging_sha="$(git rev-parse refs/remotes/origin/staging)"
+          if [ "$staging_sha" != "$EXPECTED_STAGING_SHA" ]; then
+            echo "Staging moved after CI verification; skipping this promotion." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if git diff --quiet refs/remotes/origin/main refs/remotes/origin/staging; then
             echo "main and staging already have identical content: nothing to promote." \
               | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          staging_sha="$(git rev-parse refs/remotes/origin/staging)"
           main_parent="$(git rev-parse refs/remotes/origin/main)"
+          git fetch origin \
+            "+refs/heads/main:refs/remotes/origin/main" \
+            "+refs/heads/staging:refs/remotes/origin/staging"
+          current_staging_sha="$(git rev-parse refs/remotes/origin/staging)"
+          current_main_parent="$(git rev-parse refs/remotes/origin/main)"
+          if [ "$current_staging_sha" != "$EXPECTED_STAGING_SHA" ]; then
+            echo "Staging moved during promotion; skipping this promotion." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$current_main_parent" != "$main_parent" ]; then
+            echo "main moved during promotion; rerun after reviewing the new main tip." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          remote_staging_sha="$(git ls-remote origin refs/heads/staging | cut -f1)"
+          if [ "$remote_staging_sha" != "$EXPECTED_STAGING_SHA" ]; then
+            echo "Staging moved immediately before push; skipping this promotion." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           message="chore(release): promote staging to main"
           message+=$'\n\n'"Single clean commit carrying the exact content of staging"
-          message+=$'\n'"(${staging_sha}), promoted after green CI on staging."
-          if [ -n "${CI_RUN_URL:-}" ]; then
-            message+=$'\n\n'"Green CI run: ${CI_RUN_URL}"
-            message+=$'\n'"Green CI head: ${TRIGGERING_SHA}"
-          fi
+          message+=$'\n'"(${EXPECTED_STAGING_SHA}), promoted after green CI on staging."
+          message+=$'\n\n'"Green CI run: ${CI_RUN_URL}"
+          message+=$'\n'"Green CI head: ${EXPECTED_STAGING_SHA}"
           commit="$(git commit-tree \
             "$(git rev-parse 'refs/remotes/origin/staging^{tree}')" \
             -p "${main_parent}" \
             -m "${message}")"
-          # Fast-forward only: this fails (instead of rewriting history) if
-          # main moved since the fetch. Force-pushing main is never allowed.
           git push origin "${commit}:refs/heads/main"
           {
-            echo "Promoted staging (\`${staging_sha}\`) onto main as single commit \`${commit}\`."
-            echo "main: \`${main_parent}\` -> \`${commit}\`"
+            echo "Promoted staging (`${EXPECTED_STAGING_SHA}`) onto main as single commit `${commit}`."
+            echo "main: `${main_parent}` -> `${commit}`"
           } | tee -a "$GITHUB_STEP_SUMMARY"
