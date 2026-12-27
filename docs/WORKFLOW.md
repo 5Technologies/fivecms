@@ -34,16 +34,18 @@ Work branches (`feat/*`, `chore/*`, `fix/*`, `test/*`, `docs/*`) are short-lived
    the automatic promotion described in rule 5.
 4. **Green CI is required at every step.** The `CI` workflow (`.github/workflows/ci.yml`)
    runs lint, format check, type-check, unit tests (with coverage) and build on Node
-   22.x and 24.x, plus the production npm audit, on every push to `staging`. A red
-   pipeline never promotes and tests are never weakened to make it green.
-5. **`main` is promoted automatically.** When `CI` completes green on `staging`,
-   `.github/workflows/promote-staging-to-main.yml` runs and pushes a single clean
-   `chore(release):` commit carrying the exact content of `staging` onto `main`.
-   Idempotence is a content comparison (`git diff main staging` empty means no-op),
-   never commit ancestry: the squash promotion makes the two histories diverge by
-   design. The push is a fast-forward only. Because this workflow file must live on the
-   default branch, `main` always carries it. The bot push to `main` does not re-trigger
-   `CI` there; the gate is the green `staging` run of the identical content.
+   22.x and 24.x, plus the production npm audit, Docker target builds, containerized unit
+   tests, and a Compose runtime healthcheck on every push to `staging`. A red pipeline
+   never promotes and tests are never weakened to make it green.
+5. **`main` is promoted automatically.** When `CI` completes green for the exact current
+   `staging` SHA, `.github/workflows/promote-staging-to-main.yml` runs and pushes a single
+   clean `chore(release):` commit carrying the exact content of `staging` onto `main`.
+   Manual dispatch must provide the same green-CI proof; stale runs are skipped. Idempotence
+   is a content comparison (`git diff main staging` empty means no-op), never commit ancestry:
+   the squash promotion makes the two histories diverge by design. The push is a fast-forward
+   only. Because this workflow file must live on the default branch, `main` always carries it.
+   The bot push to `main` does not re-trigger `CI` there; the gate is the green `staging` run
+   of the identical content.
 6. **Delivered work branches are deleted.** Delete the branch right after its squashed
    push lands on `staging` (its content is now the shared history's). After each
    successful promotion, `.github/workflows/cleanup-merged-branches.yml` sweeps any

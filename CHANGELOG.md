@@ -6,6 +6,28 @@ slice. Entries are appended at each `staging` → `main` promotion (COL decision
 Versioning: the `package.json` version moves only on explicit release decisions — slices never
 bump semver on their own (frozen contract, slice 3). Current version: **26.4.0**.
 
+## [Unreleased] — Docker-based CI/CD (TK-119)
+
+#### Added
+
+- Multi-stage `Dockerfile` with dependency-cached `build` and `test` targets and a non-root,
+  production-dependency `runtime` image.
+- `docker-compose.yml` with port 4000 and the persistent `fivecms-locales` volume.
+- Docker target builds, containerized unit tests, Compose validation, and a runtime GraphQL
+  healthcheck in `CI`.
+- Exact-SHA green-CI verification for automatic and manually dispatched staging-to-main promotion;
+  stale runs are skipped and main updates remain fast-forward-only.
+
+#### Deploy and rollback notes
+
+- Start with `docker compose up --build`; `docker compose down` preserves `fivecms-locales`, while
+  `docker compose down -v` deletes real translations and must not be used on a live deployment.
+- Roll back by stopping without `-v`, deploying the previous known-good image or commit through the
+  normal release process, and recreating the Compose service. This change does not migrate locale
+  data; future data migrations require restoring code and a pre-migration locale snapshot together.
+- No package version bump is included; the current version remains **26.4.0** until an explicit
+  release decision.
+
 ## [26.4.0] — 2026-12-26 — msgstr raw-asterisk startup guard (TK-85/TK-115)
 
 #### Added
