@@ -10,12 +10,13 @@
 
 This project is a core of a CMS. It is designed to be as flexible as possible.
 
-The idea is simple you have 2 core folders inside the src/data directory :
+The idea is simple: `src/data` contains three core folders:
 
-- content
-- locales
+- `content`
+- `locales`
+- `nav`
 
-And it will be served with Graphql.
+They are copied into the runtime image and served with GraphQL.
 
 ### Content
 
@@ -123,8 +124,9 @@ GitHub Actions (`.github/workflows/`) enforces the flow described in [docs/WORKF
 - `ci.yml` — lint, format check, type-check, unit tests (Node 22.x and 24.x matrix), build, BDD,
   audit, and lock guards on every push and pull request targeting `main` or `staging`. The Docker
   job also builds the `build` and `test` targets, runs unit tests inside the test image, validates
-  Compose, and smoke-tests the runtime with its GraphQL healthcheck. A red pipeline blocks merges
-  and promotion. The example queries below are smoke-tested against the schema
+  Compose, and smoke-tests the runtime with its GraphQL healthcheck plus
+  `scripts/smoke-runtime.mjs` for both `/` and `/graphql`. A red pipeline blocks
+  merges and promotion. The example queries below are smoke-tested against the schema
   (`src/graphql/__tests__/readmeExamples.test.ts`): the documentation cannot drift from the API
   unnoticed.
 - `promote-staging-to-main.yml` — once `CI` is green for the exact current `staging` SHA, promotes
@@ -135,6 +137,10 @@ GitHub Actions (`.github/workflows/`) enforces the flow described in [docs/WORKF
   is already carried by `staging` or `main` (content comparison — squash delivery does not preserve
   ancestry) or whose pull request was merged. Branches with open PRs or undelivered content are
   never touched.
+
+The three workflows have distinct responsibilities: CI validates changes, promotion releases the
+exact content of a green `staging` run, and cleanup deletes only delivered work branches. Their
+shared checkout and content-comparison safeguards are intentional, not duplicate deployment logic.
 
 ## Installation
 
@@ -150,20 +156,35 @@ npm ci
 docker compose up --build
 ```
 
-The Compose service listens on `http://localhost:4000/graphql`. Set `FIVECMS_LOCALES` and
-`FIVECMS_EDITING_TOKEN` through the environment or a local, git-ignored `.env` file; no secret is
-stored in the Compose file. The `fivecms-locales` named volume preserves the maintained `.po` tree
-across container recreations while content continues to come from each new image.
+The Compose service listens on `http://localhost:4000/`. The standalone Apollo server handles
+GraphQL at both `/` and `/graphql`; these are not separate routes. See [Usage](#usage) for the
+exact browser and curl behavior.
 
-`docker compose down` stops the service and preserves that volume. `docker compose down -v` deletes
-it, so never use the `-v` form on a deployment containing real translations.
+Set `FIVECMS_LOCALES` and `FIVECMS_EDITING_TOKEN` through the environment or a local, git-ignored
+`.env` file; no secret is stored in the Compose file. The runtime image contains the complete
+`src/data` tree because `npm run build` copies it into `dist/data`. Compose mounts only the
+`fivecms-locales` named volume at `/app/dist/data/locales`: locale files are maintained and can be
+edited at runtime, so they need persistence. Content and navigation are application-read-only
+inputs served from the image; update them through a new image or release rather than a
+container-local edit.
+
+**Recommendation for COL:** keep this split. Mounting all of `/app/dist/data` as one existing named
+volume would preserve old content and navigation when a new image is deployed, because an existing
+volume is not reseeded from the image. If persistent, user-editable content and navigation are
+required, design an explicit data-root override and a migration/upgrade plan first; do not change
+the current volume behavior as part of this review.
+
+`docker compose down` stops the service and preserves the locale volume. `docker compose down -v`
+deletes it, so never use the `-v` form on a deployment containing real translations.
 
 ### Rollback
 
 Stop the service with `docker compose down` without `-v`, deploy the previous known-good image or
 commit through the normal release process, and run `docker compose up --build --force-recreate`.
-This CI/CD change does not migrate locale data; retain the locale volume during rollback. If a
-future change does migrate data, restore the code and a pre-migration locale snapshot together.
+This CI/CD change does not migrate locale data; retain the locale volume during rollback. Content
+and navigation roll back by deploying the previous known-good image or commit; they are not stored
+in the locale volume. If a future change does migrate data, restore the code and a pre-migration
+snapshot of content, locales, and navigation together.
 This change does not bump the package version; versioning remains an explicit release decision.
 
 ## Requirements & troubleshooting
@@ -196,7 +217,27 @@ npm run build.start
 
 It will build and launch the graphql server on port 4000.
 
-Then you can access the graphql playground at http://localhost:4000/graphql
+The standalone Apollo server handles both `http://localhost:4000/` and
+`http://localhost:4000/graphql`; it does not define a separate website at `/`. A browser-like
+request with `Accept: text/html` receives Apollo's landing page at either URL (Apollo Sandbox with
+the current default configuration). Loading that landing page requires access to Apollo's CDN; an
+HTML response is therefore expected, not a routing defect.
+
+For deterministic API access, send a JSON POST with an explicit content type, for example:
+
+```bash
+curl -sS http://localhost:4000/graphql \
+  -H 'content-type: application/json' \
+  --data '{"query":"{ __typename }"}'
+```
+
+A default curl GET (`Accept: */*`, no content type) is rejected by Apollo's CSRF prevention with
+HTTP 400. The same JSON query works at `/` and `/graphql`. To run the regression smoke check against
+a running server:
+
+```bash
+node scripts/smoke-runtime.mjs http://localhost:4000
+```
 
 ### Environment variables
 
@@ -236,8 +277,8 @@ Where the live `.po` tree lives, who rewrites it, and when:
   byte-identical to the historical resolution, zero observable change.
 - **Default layout at deployment.** `npm run build` copies `src/data` into
   the gitignored `dist/data` artifact; `node dist/index.js` therefore
-  maintains `dist/data/content` and `dist/data/locales`. `npm run dev` works
-  directly on `src/data`.
+  maintains `dist/data/content` and `dist/data/locales` and reads navigation
+  from `dist/data/nav`. `npm run dev` works directly on `src/data`.
 - **Rewrites.** The startup maintenance pass
   (`runStartupLocaleMaintenance`) brings the locale tree in step with the
   content at EVERY start: new page strings are added, page-removed strings
@@ -247,10 +288,12 @@ Where the live `.po` tree lives, who rewrites it, and when:
 - **Persistence convention.** `dist/` is a build artifact: every
   `npm run build` re-seeds `dist/data` from the empty `src/data` samples,
   and maintenance churns the tree's mtimes at each start (content-based
-  backups only). A deployment that carries real translations must therefore
-  NOT rely on `dist/data/locales`: point `FIVECMS_LOCALES_ROOT` at a
-  persistent directory on the deployment's data volume, and back that tree
-  up (a plain `cp -a` snapshot) before any migration or major deploy.
+  backups only). Content and navigation remain image-managed inputs; only the
+  maintained locale tree needs a persistent volume. A deployment that carries
+  real translations must therefore NOT rely on `dist/data/locales`: point
+  `FIVECMS_LOCALES_ROOT` at a persistent directory on the deployment's data
+  volume, and back that tree up (a plain `cp -a` snapshot) before any migration
+  or major deploy.
 - **Pre-migration review.** Any change that rewrites msgids must be reviewed
   on a SNAPSHOT of the live locales tree first, through the dry-run CLI — it
   runs the exact maintenance logic but never writes, never creates, never

@@ -108,6 +108,7 @@ jobs:
           timeout 180 docker compose up --build --wait --detach fivecms
           docker compose ps
           docker compose logs --no-color fivecms
+          docker compose exec -T fivecms node --input-type=module < scripts/smoke-runtime.mjs
 
   audit:
     name: npm audit (production)
