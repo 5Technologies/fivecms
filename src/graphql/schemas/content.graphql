@@ -21,11 +21,13 @@ type FiveHeadingElement {
 type HeadingElement {
 	level: Int!
 	text: String!
+	markdownText: String!
 	marks: [InlineMark!]!
 }
 
 type FiveParagraphElement {
 	paragraph: String!
+	markdownText: String!
 	marks: [InlineMark!]!
 }
 
@@ -37,6 +39,7 @@ type ListItemElement {
 	listKind: ListItemKind!
 	position: Int!
 	text: String!
+	markdownText: String!
 	marks: [InlineMark!]!
 	nestedItems: [FiveListItemElement!]
 }

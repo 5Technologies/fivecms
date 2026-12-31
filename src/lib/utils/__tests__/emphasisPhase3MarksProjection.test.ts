@@ -240,7 +240,7 @@ describe("Phase 3 projection — no new Element union member, block skeleton int
 			).toBe(1);
 			for (const key of keys) {
 				expect(
-					key === carriers[0] || key === "marks",
+					key === carriers[0] || key === "marks" || key === "markdownText",
 					`element key "${key}" is a new union member or unknown field — decision 7 forbids it`,
 				).toBe(true);
 			}

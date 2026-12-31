@@ -4,7 +4,24 @@ All notable changes to FiveCMS are documented in this file, newest first, groupe
 slice. Entries are appended at each `staging` → `main` promotion (COL decision 2026-12-13).
 
 Versioning: the `package.json` version moves only on explicit release decisions — slices never
-bump semver on their own (frozen contract, slice 3). Current version: **26.4.0**.
+bump semver on their own (frozen contract, slice 3). Current version: **26.5.0**.
+
+## [26.5.0] — 2026-12-31 — additive markdownText projection (TK-123)
+
+#### Added
+
+- Non-null `markdownText` on heading, paragraph, and list-item elements, serialized canonically
+  from the same source or translated mdast tree while preserving flat `text`/`paragraph`, `marks`,
+  `nodeText`, `blockMsgid`, and the Element union.
+- Vitest/Apollo integration coverage and the standalone TK-127 Cucumber specification; Cucumber
+  remains non-gating and CI/lock manifests are unchanged.
+
+#### Deploy and rollback notes
+
+- Deploy the updated schema and parser together; existing clients can continue using the flat
+  fields, and no locale or content-data migration is required.
+- Roll back to the previous known-good commit or image if the additive field causes a compatibility
+  issue; no data rollback is needed.
 
 ## [Unreleased] — Docker-based CI/CD and persistent data (TK-119/TK-121)
 

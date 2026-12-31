@@ -1,6 +1,6 @@
 import remarkParse from "remark-parse";
 import { unified } from "unified";
-import { List, ListItem, Root, RootContent } from "mdast";
+import { List, ListItem, PhrasingContent, Root, RootContent } from "mdast";
 import remarkStringify from "remark-stringify";
 import { nodeText } from "./mdastText.js";
 import { COMPONENT_MARKER_END, COMPONENT_MARKER_START } from "./componentMarkers.js";
@@ -24,6 +24,7 @@ export type FiveElement =
 	  }
 	| {
 			paragraph: string;
+			markdownText: string;
 			marks: FiveInlineMark[];
 	  }
 	| FiveListItemElement;
@@ -36,6 +37,7 @@ export type FiveListItemElement = {
 export type FiveHeading = {
 	level: 1 | 2 | 3 | 4 | 5 | 6;
 	text: string;
+	markdownText: string;
 	marks: FiveInlineMark[];
 };
 
@@ -57,6 +59,26 @@ export type FiveInlineMark = {
 /** The number of CODE POINTS of a string (COL ruling 8: marks' offset unit). */
 function codePointLength(value: string): number {
 	return Array.from(value).length;
+}
+
+function inlineMarkdown(nodes: readonly PhrasingContent[]): string {
+	return unified()
+		.use(remarkStringify)
+		.stringify({
+			type: "root",
+			children: [{ type: "paragraph", children: [...nodes] }],
+		})
+		.trim();
+}
+
+function markdownOf(node: RootContent): string {
+	if (node.type === "heading" || node.type === "paragraph") {
+		return inlineMarkdown(node.children);
+	}
+	return unified()
+		.use(remarkStringify)
+		.stringify({ type: "root", children: [node] })
+		.trim();
 }
 
 /**
@@ -107,6 +129,7 @@ export type FiveListItem = {
 	listKind: FiveListItemKind;
 	position: number;
 	text: string;
+	markdownText: string;
 	marks: FiveInlineMark[];
 	nestedItems?: FiveListItemElement[];
 };
@@ -120,7 +143,11 @@ export type FiveListItem = {
  * removes. A code-point cursor accumulates the per-block `nodeText` lengths,
  * exactly as the flat text itself accumulates them.
  */
-function projectListItemContent(item: ListItem): { text: string; marks: FiveInlineMark[] } {
+function projectListItemContent(item: ListItem): {
+	text: string;
+	markdownText: string;
+	marks: FiveInlineMark[];
+} {
 	const blocks = item.children.filter((child) => child.type !== "list");
 	const marks: FiveInlineMark[] = [];
 	let flat = "";
@@ -129,11 +156,13 @@ function projectListItemContent(item: ListItem): { text: string; marks: FiveInli
 		flat += nodeText(block);
 	}
 	const text = flat.trim();
+	const markdownText = blocks.map(markdownOf).join("\n\n").trim();
 	const shift = codePointLength(flat) - codePointLength(flat.trimStart());
 	return text === flat
-		? { text, marks }
+		? { text, markdownText, marks }
 		: {
 				text,
+				markdownText,
 				marks: marks.map((mark) => ({ ...mark, start: mark.start - shift, end: mark.end - shift })),
 			};
 }
@@ -278,11 +307,12 @@ export class ParseMarkdown {
 	 * @returns {FiveListItem} The structured list item.
 	 */
 	static toListItem(list: List, item: ListItem, position: number): FiveListItem {
-		const { text, marks } = projectListItemContent(item);
+		const { text, markdownText, marks } = projectListItemContent(item);
 		const listItem: FiveListItem = {
 			listKind: list.ordered ? "ORDERED" : "UNORDERED",
 			position,
 			text,
+			markdownText,
 			marks,
 		};
 
@@ -346,6 +376,7 @@ export class ParseMarkdown {
 					heading: {
 						level: node.depth,
 						text: nodeText(node),
+						markdownText: inlineMarkdown(node.children),
 						marks: inlineMarks(node.children, 0),
 					},
 				});
@@ -368,7 +399,11 @@ export class ParseMarkdown {
 					}
 				}
 
-				elements.push({ paragraph: nodeText(node), marks: inlineMarks(node.children, 0) });
+				elements.push({
+					paragraph: nodeText(node),
+					markdownText: inlineMarkdown(node.children),
+					marks: inlineMarks(node.children, 0),
+				});
 			}
 		}
 
