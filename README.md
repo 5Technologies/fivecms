@@ -319,6 +319,21 @@ Where the live `.po` tree lives, who rewrites it, and when:
 
 ### Example of queries
 
+Each element exposes its flattened `text`/`paragraph`, the canonical Markdown projection `markdownText`, and `marks` with code-point offsets into the flattened text (`start` inclusive, `end` exclusive). For example:
+
+```json
+{
+	"heading": {
+		"text": "Ship carefully, ship fast",
+		"markdownText": "Ship *carefully*, ship **fast**",
+		"marks": [
+			{ "style": "emphasis", "start": 5, "end": 14 },
+			{ "style": "strong", "start": 21, "end": 25 }
+		]
+	}
+}
+```
+
 Gather all content from all page.md:
 
 ```graphql
@@ -341,21 +356,45 @@ fragment ComponentFields on Component {
 			heading {
 				level
 				text
+				markdownText
+				marks {
+					style
+					start
+					end
+				}
 			}
 		}
 		... on FiveParagraphElement {
 			paragraph
+			markdownText
+			marks {
+				style
+				start
+				end
+			}
 		}
 		... on FiveListItemElement {
 			listItem {
 				listKind
 				position
 				text
+				markdownText
+				marks {
+					style
+					start
+					end
+				}
 				nestedItems {
 					listItem {
 						listKind
 						position
 						text
+						markdownText
+						marks {
+							style
+							start
+							end
+						}
 					}
 				}
 			}
@@ -386,21 +425,45 @@ fragment ComponentFields on Component {
 			heading {
 				level
 				text
+				markdownText
+				marks {
+					style
+					start
+					end
+				}
 			}
 		}
 		... on FiveParagraphElement {
 			paragraph
+			markdownText
+			marks {
+				style
+				start
+				end
+			}
 		}
 		... on FiveListItemElement {
 			listItem {
 				listKind
 				position
 				text
+				markdownText
+				marks {
+					style
+					start
+					end
+				}
 				nestedItems {
 					listItem {
 						listKind
 						position
 						text
+						markdownText
+						marks {
+							style
+							start
+							end
+						}
 					}
 				}
 			}
@@ -433,21 +496,45 @@ fragment ComponentFields on Component {
 			heading {
 				level
 				text
+				markdownText
+				marks {
+					style
+					start
+					end
+				}
 			}
 		}
 		... on FiveParagraphElement {
 			paragraph
+			markdownText
+			marks {
+				style
+				start
+				end
+			}
 		}
 		... on FiveListItemElement {
 			listItem {
 				listKind
 				position
 				text
+				markdownText
+				marks {
+					style
+					start
+					end
+				}
 				nestedItems {
 					listItem {
 						listKind
 						position
 						text
+						markdownText
+						marks {
+							style
+							start
+							end
+						}
 					}
 				}
 			}
